@@ -22,6 +22,16 @@ class EventLocation:
 
 
 @dataclass
+class WeatherForecast:
+    source: str | None = None
+    valid_at: datetime | None = None
+    temperature_c: float | None = None
+    precipitation_mm: float | None = None
+    wind_mps: float | None = None
+    symbol: str | None = None
+
+
+@dataclass
 class EventCard:
     source_id: str
     event_id: str | None = None
@@ -37,6 +47,7 @@ class EventCard:
     location: EventLocation = field(default_factory=EventLocation)
     description: str | None = None
     deadline: datetime | None = None
+    weather: WeatherForecast | None = None
     map_url: str | None = None
     source_url: str | None = None
     has_rsvp: bool = False
@@ -64,6 +75,18 @@ class EventCard:
             },
             "description": self.description,
             "deadline": self.deadline.isoformat() if self.deadline else None,
+            "weather": (
+                {
+                    "source": self.weather.source,
+                    "valid_at": self.weather.valid_at.isoformat() if self.weather.valid_at else None,
+                    "temperature_c": self.weather.temperature_c,
+                    "precipitation_mm": self.weather.precipitation_mm,
+                    "wind_mps": self.weather.wind_mps,
+                    "symbol": self.weather.symbol,
+                }
+                if self.weather
+                else None
+            ),
             "map_url": self.map_url,
             "source_url": self.source_url,
             "has_rsvp": self.has_rsvp,

@@ -1,0 +1,176 @@
+from __future__ import annotations
+
+from dataclasses import replace
+from datetime import UTC, datetime
+from typing import Any
+import requests
+
+from laget_event_cards.models import EventCard, WeatherForecast
+
+
+SMHI_FORECAST_URL_TEMPLATE = (
+    "https://opendata-download-metfcst.smhi.se/api/category/snow1g/version/1/"
+    "geotype/point/lon/{lon}/lat/{lat}/data.json"
+)
+
+WEATHER_SYMBOLS = {
+    1: "klart",
+    2: "mest klart",
+    3: "växlande molnighet",
+    4: "halvklart",
+    5: "molnigt",
+    6: "mulet",
+    7: "dimma",
+    8: "lätta regnskurar",
+    9: "måttliga regnskurar",
+    10: "kraftiga regnskurar",
+    11: "åska",
+    12: "lätta byar av blötsnö",
+    13: "måttliga byar av blötsnö",
+    14: "kraftiga byar av blötsnö",
+    15: "lätta snöbyar",
+    16: "måttliga snöbyar",
+    17: "kraftiga snöbyar",
+    18: "lätt regn",
+    19: "måttligt regn",
+    20: "kraftigt regn",
+    21: "åska",
+    22: "lätt blötsnö",
+    23: "måttlig blötsnö",
+    24: "kraftig blötsnö",
+    25: "lätt snöfall",
+    26: "måttligt snöfall",
+    27: "kraftigt snöfall",
+}
+
+
+def enrich_cards_with_weather(session, cards: list[EventCard]) -> list[EventCard]:
+    cache: dict[tuple[float, float], dict[str, Any]] = {}
+    enriched: list[EventCard] = []
+
+    for card in cards:
+        if card.starts_at is None:
+            enriched.append(card)
+            continue
+        lat = card.location.latitude
+        lon = card.location.longitude
+        if lat is None or lon is None:
+            enriched.append(card)
+            continue
+
+        cache_key = (round(lat, 4), round(lon, 4))
+        payload = cache.get(cache_key)
+        if payload is None:
+            try:
+                payload = fetch_smhi_forecast(session, lat=lat, lon=lon)
+            except requests.RequestException:
+                enriched.append(card)
+                continue
+            cache[cache_key] = payload
+
+        forecast = find_best_forecast(payload, starts_at=card.starts_at)
+        if forecast is None:
+            enriched.append(card)
+            continue
+        enriched.append(replace(card, weather=forecast))
+
+    return enriched
+
+
+def fetch_smhi_forecast(session, *, lat: float, lon: float) -> dict[str, Any]:
+    response = session.get(
+        SMHI_FORECAST_URL_TEMPLATE.format(
+            lon=format_coordinate(lon),
+            lat=format_coordinate(lat),
+        ),
+        timeout=20,
+    )
+    response.raise_for_status()
+    return response.json()
+
+
+def find_best_forecast(payload: dict[str, Any], *, starts_at: datetime) -> WeatherForecast | None:
+    time_series = payload.get("timeSeries") or []
+    if not time_series:
+        return None
+
+    starts_at_utc = ensure_utc(starts_at)
+    best_entry = None
+    best_distance = None
+
+    for entry in time_series:
+        valid_at = parse_valid_time(entry.get("time") or entry.get("validTime"))
+        if valid_at is None:
+            continue
+        distance = abs((valid_at - starts_at_utc).total_seconds())
+        if best_distance is None or distance < best_distance:
+            best_distance = distance
+            best_entry = entry
+
+    if best_entry is None:
+        return None
+
+    data = best_entry.get("data")
+    if isinstance(data, dict):
+        symbol_code = to_float(data.get("symbol_code"))
+        symbol = WEATHER_SYMBOLS.get(int(symbol_code)) if symbol_code is not None else None
+        return WeatherForecast(
+            source="SMHI SNOW1gv1",
+            valid_at=parse_valid_time(best_entry.get("time")),
+            temperature_c=to_float(data.get("air_temperature")),
+            precipitation_mm=to_float(data.get("precipitation_amount_mean")),
+            wind_mps=to_float(data.get("wind_speed")),
+            symbol=symbol,
+        )
+
+    params = {
+        parameter.get("name"): parameter.get("values", [])
+        for parameter in best_entry.get("parameters", [])
+        if parameter.get("name")
+    }
+    symbol_code = first_value(params.get("Wsymb2"))
+    symbol = WEATHER_SYMBOLS.get(int(symbol_code)) if symbol_code is not None else None
+
+    return WeatherForecast(
+        source="SMHI SNOW1gv1",
+        valid_at=parse_valid_time(best_entry.get("time") or best_entry.get("validTime")),
+        temperature_c=first_value(params.get("t")),
+        precipitation_mm=first_value(params.get("pmean")),
+        wind_mps=first_value(params.get("ws")),
+        symbol=symbol,
+    )
+
+
+def parse_valid_time(value: str | None) -> datetime | None:
+    if not value:
+        return None
+    if value.endswith("Z"):
+        value = value[:-1] + "+00:00"
+    return datetime.fromisoformat(value)
+
+
+def ensure_utc(value: datetime) -> datetime:
+    if value.tzinfo is None:
+        return value.replace(tzinfo=UTC)
+    return value.astimezone(UTC)
+
+
+def first_value(values: list[Any] | None) -> float | None:
+    if not values:
+        return None
+    raw = values[0]
+    try:
+        return float(raw)
+    except (TypeError, ValueError):
+        return None
+
+
+def to_float(value: Any) -> float | None:
+    try:
+        return float(value)
+    except (TypeError, ValueError):
+        return None
+
+
+def format_coordinate(value: float) -> str:
+    return f"{value:.6f}".rstrip("0").rstrip(".")

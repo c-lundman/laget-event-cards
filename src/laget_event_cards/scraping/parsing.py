@@ -74,6 +74,7 @@ def parse_event_details(html: str, source_id: str) -> EventCard:
 
     map_link = soup.find("a", href=re.compile(r"google\.com/maps|maps\.google"))
     map_url = map_link.get("href") if map_link else None
+    latitude, longitude = extract_coordinates_from_map_url(map_url)
 
     participants = parse_participants(soup)
     starts_at, ends_at = parse_rsvp_event_times(raw_fields.get("Datum"), raw_fields.get("Tid"))
@@ -95,6 +96,8 @@ def parse_event_details(html: str, source_id: str) -> EventCard:
         location=EventLocation(
             name=raw_fields.get("Plats"),
             address=address,
+            latitude=latitude,
+            longitude=longitude,
         ),
         description=description,
         map_url=map_url,
@@ -457,3 +460,25 @@ def combine_date_time(base_date: datetime, time_value: tuple[int, int] | None) -
     if time_value is None:
         return None
     return datetime(base_date.year, base_date.month, base_date.day, time_value[0], time_value[1])
+
+
+def extract_coordinates_from_map_url(map_url: str | None) -> tuple[float | None, float | None]:
+    if not map_url:
+        return None, None
+
+    query = parse_qs(urlparse(map_url).query)
+    raw_query = first_query_value(query, "query")
+    if raw_query:
+        match = re.search(r"(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)", raw_query)
+        if match:
+            return float(match.group(1)), float(match.group(2))
+
+    for key in ("q", "query_place_id"):
+        raw_value = first_query_value(query, key)
+        if not raw_value:
+            continue
+        match = re.search(r"(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)", raw_value)
+        if match:
+            return float(match.group(1)), float(match.group(2))
+
+    return None, None

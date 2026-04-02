@@ -6,8 +6,10 @@ import getpass
 import json
 import os
 from pathlib import Path
+import requests
+from urllib.parse import parse_qs, urlparse
 from laget_event_cards.config import DEFAULT_CONFIG_PATH, AppConfig, load_config, write_config
-from laget_event_cards.models import EventCard, EventLocation, EventParticipantStatus
+from laget_event_cards.models import EventCard, EventLocation, EventParticipantStatus, WeatherForecast
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -29,6 +31,7 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="Show all upcoming events instead of only events with RSVP details.",
     )
+    show_parser.add_argument("--weather", action="store_true", help="Fetch weather from SMHI for events with coordinates.")
 
     inspect_home_parser = subparsers.add_parser("inspect-home", help="Log in and inspect the logged-in home page.")
     add_common_auth_args(inspect_home_parser)
@@ -63,6 +66,7 @@ def build_parser() -> argparse.ArgumentParser:
         default=None,
         help="Render cards from an existing event_cards.json file instead of scraping live.",
     )
+    show_cards_parser.add_argument("--weather", action="store_true", help="Fetch weather from SMHI for events with coordinates.")
 
     init_config_parser = subparsers.add_parser("init-config", help="Create or update a local config file.")
     init_config_parser.add_argument("--output-dir", type=Path, default=Path(".local/debug"))
@@ -110,6 +114,10 @@ def main() -> int:
             )
         cards = [event_card_from_dict(card_dict) for card_dict in card_dicts]
         cards = filter_cards(cards, all_events=args.all_events)
+        if args.weather:
+            from laget_event_cards.enrich.weather import enrich_cards_with_weather
+
+            cards = enrich_cards_with_weather(session=create_weather_session(), cards=cards)
         print(render_event_cards(cards))
         return 0
 
@@ -186,6 +194,10 @@ def main() -> int:
             )
         cards = [event_card_from_dict(card_dict) for card_dict in card_dicts]
         cards = filter_cards(cards, all_events=args.all_events)
+        if args.weather:
+            from laget_event_cards.enrich.weather import enrich_cards_with_weather
+
+            cards = enrich_cards_with_weather(session=create_weather_session(), cards=cards)
         print(render_event_cards(cards))
         return 0
 
@@ -195,6 +207,13 @@ def main() -> int:
 
 def event_card_from_dict(payload: dict) -> EventCard:
     location_payload = payload.get("location", {})
+    map_url = payload.get("map_url")
+    latitude = location_payload.get("latitude")
+    longitude = location_payload.get("longitude")
+    if latitude is None or longitude is None:
+        parsed_latitude, parsed_longitude = parse_coordinates_from_map_url(map_url)
+        latitude = latitude if latitude is not None else parsed_latitude
+        longitude = longitude if longitude is not None else parsed_longitude
     participants_payload = payload.get("participants", {})
     called = participants_payload.get("called", [])
     accepted = participants_payload.get("accepted", [])
@@ -218,12 +237,13 @@ def event_card_from_dict(payload: dict) -> EventCard:
         location=EventLocation(
             name=location_payload.get("name"),
             address=location_payload.get("address"),
-            latitude=location_payload.get("latitude"),
-            longitude=location_payload.get("longitude"),
+            latitude=latitude,
+            longitude=longitude,
         ),
         description=payload.get("description"),
         deadline=parse_datetime(payload.get("deadline")),
-        map_url=payload.get("map_url"),
+        weather=weather_from_dict(payload.get("weather")),
+        map_url=map_url,
         source_url=payload.get("source_url"),
         has_rsvp=payload.get("has_rsvp", False),
         participants=EventParticipantStatus(
@@ -295,10 +315,58 @@ def parse_swedish_datetime(value: str) -> datetime | None:
     return datetime(datetime.now().year, month, day, hour, minute)
 
 
+def weather_from_dict(payload: dict | None) -> WeatherForecast | None:
+    if not payload:
+        return None
+    return WeatherForecast(
+        source=payload.get("source"),
+        valid_at=parse_datetime(payload.get("valid_at")),
+        temperature_c=payload.get("temperature_c"),
+        precipitation_mm=payload.get("precipitation_mm"),
+        wind_mps=payload.get("wind_mps"),
+        symbol=payload.get("symbol"),
+    )
+
+
 def filter_cards(cards: list[EventCard], *, all_events: bool) -> list[EventCard]:
     if all_events:
         return cards
     return [card for card in cards if card.has_rsvp]
+
+
+def create_weather_session() -> requests.Session:
+    session = requests.Session()
+    session.headers.update(
+        {
+            "User-Agent": (
+                "Mozilla/5.0 (X11; Linux x86_64) "
+                "AppleWebKit/537.36 (KHTML, like Gecko) "
+                "Chrome/135.0.0.0 Safari/537.36"
+            )
+        }
+    )
+    return session
+
+
+def parse_coordinates_from_map_url(map_url: str | None) -> tuple[float | None, float | None]:
+    if not map_url:
+        return None, None
+    query = parse_qs(urlparse(map_url).query)
+    raw_query = first_value_from_query(query, "query")
+    if not raw_query:
+        return None, None
+    try:
+        latitude, longitude = raw_query.split(",", 1)
+        return float(latitude), float(longitude)
+    except ValueError:
+        return None, None
+
+
+def first_value_from_query(query: dict[str, list[str]], key: str) -> str | None:
+    values = query.get(key)
+    if not values:
+        return None
+    return values[0]
 
 
 def resolve_value(*values: str | None) -> str | None:

@@ -24,6 +24,12 @@ Then show upcoming cards:
 laget-event-cards show
 ```
 
+With weather enrichment from SMHI for events that have coordinates:
+
+```bash
+laget-event-cards show --weather
+```
+
 Credentials can still be provided via:
 
 - `--email` and `--password`
@@ -34,6 +40,9 @@ Credentials can still be provided via:
 
 - `laget-event-cards show`
   Renders upcoming event cards in the terminal.
+
+- `laget-event-cards show --weather`
+  Adds SMHI forecast data for events where the scraper can resolve coordinates.
 
 - `laget-event-cards show --save-html`
   Also saves fetched HTML and merged JSON under `.local/debug`.

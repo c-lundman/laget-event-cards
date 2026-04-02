@@ -29,6 +29,8 @@ def render_event_card(card: EventCard) -> str:
         lines.append(f"{style('Plats:', BOLD)} {card.location.name}")
     if card.location.address:
         lines.append(f"{style('Adress:', BOLD)} {card.location.address}")
+    if card.weather:
+        lines.append(f"{style('Väder:', BOLD)} {format_weather(card)}")
 
     if card.description:
         lines.append("")
@@ -134,6 +136,23 @@ def format_single_datetime(value: datetime) -> str:
     if value.hour == 0 and value.minute == 0:
         return f"{value.day} {month}"
     return f"{value.day} {month}, {value.strftime('%H:%M')}"
+
+
+def format_weather(card: EventCard) -> str:
+    weather = card.weather
+    if weather is None:
+        return ""
+
+    parts: list[str] = []
+    if weather.temperature_c is not None:
+        parts.append(f"{round(weather.temperature_c)}°C")
+    if weather.symbol:
+        parts.append(weather.symbol)
+    if weather.precipitation_mm is not None and weather.precipitation_mm > 0:
+        parts.append(f"{weather.precipitation_mm:.1f} mm/h nederbörd")
+    if weather.wind_mps is not None:
+        parts.append(f"vind {weather.wind_mps:.1f} m/s")
+    return ", ".join(parts)
 
 
 def swedish_month_abbrev(month: int) -> str:
