@@ -28,7 +28,7 @@ def render_event_card(card: EventCard) -> str:
     if card.location.name:
         lines.append(f"{style('Plats:', BOLD)} {card.location.name}")
     if card.location.address:
-        lines.append(f"{style('Adress:', BOLD)} {card.location.address}")
+        lines.append(f"{style('Adress:', BOLD)} {format_address(card.location.address)}")
     if card.weather:
         lines.append(f"{style('Väder:', BOLD)} {format_weather(card)}")
 
@@ -153,6 +153,86 @@ def format_weather(card: EventCard) -> str:
     if weather.wind_mps is not None:
         parts.append(f"vind {weather.wind_mps:.1f} m/s")
     return ", ".join(parts)
+
+
+def format_address(value: str) -> str:
+    parts = [part.strip() for part in value.split(",") if part.strip()]
+    if len(parts) <= 3:
+        return value
+
+    if looks_like_geocoded_address(parts):
+        shortened = build_short_geocoded_address(parts)
+        if shortened:
+            return shortened
+    return value
+
+
+def looks_like_geocoded_address(parts: list[str]) -> bool:
+    geocoder_markers = {
+        "sverige",
+        "stockholms kommun",
+        "stockholms län",
+        "haninge kommun",
+    }
+    lowered = {part.casefold() for part in parts}
+    return any(marker in lowered for marker in geocoder_markers)
+
+
+def build_short_geocoded_address(parts: list[str]) -> str | None:
+    postal_index = None
+    for index, part in enumerate(parts):
+        compact = "".join(ch for ch in part if ch.isdigit())
+        if len(compact) == 5:
+            postal_index = index
+            break
+
+    street = find_street_part(parts)
+    locality = find_locality_part(parts, postal_index)
+
+    if street and postal_index is not None and locality:
+        return f"{street}, {parts[postal_index]}, {locality}"
+    if street and locality:
+        return f"{street}, {locality}"
+    if street:
+        return street
+    return None
+
+
+def find_street_part(parts: list[str]) -> str | None:
+    street_suffixes = (
+        "vägen",
+        "gatan",
+        "väg",
+        "plan",
+        "gränd",
+        "allé",
+        "stigen",
+        "torget",
+    )
+    for part in parts:
+        lowered = part.casefold()
+        if any(suffix in lowered for suffix in street_suffixes):
+            return part
+    return None
+
+
+def find_locality_part(parts: list[str], postal_index: int | None) -> str | None:
+    excluded = (
+        "kommun",
+        "län",
+        "sverige",
+        "stadsdelsområde",
+    )
+
+    search_end = postal_index if postal_index is not None else len(parts)
+    for part in reversed(parts[:search_end]):
+        lowered = part.casefold()
+        if any(marker in lowered for marker in excluded):
+            continue
+        if part == find_street_part(parts):
+            continue
+        return part
+    return None
 
 
 def swedish_month_abbrev(month: int) -> str:
