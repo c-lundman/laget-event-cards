@@ -2,6 +2,11 @@ from __future__ import annotations
 
 from laget_event_cards.models import EventCard
 
+RESET = "\033[0m"
+BOLD = "\033[1m"
+CYAN = "\033[36m"
+DIM = "\033[2m"
+
 
 def render_event_cards(cards: list[EventCard]) -> str:
     return "\n\n".join(render_event_card(card) for card in cards)
@@ -9,45 +14,45 @@ def render_event_cards(cards: list[EventCard]) -> str:
 
 def render_event_card(card: EventCard) -> str:
     title = card.title or "Okänd aktivitet"
-    lines = [title, "=" * len(title)]
+    lines = [style(f"{title}", BOLD, CYAN), style("=" * len(title), DIM)]
 
     time_line = format_time_line(card)
     if time_line:
-        lines.append(f"Tid: {time_line}")
+        lines.append(f"{style('Tid:', BOLD)} {time_line}")
 
     if card.gathering_at:
-        lines.append(f"Samling: {card.gathering_at}")
+        lines.append(f"{style('Samling:', BOLD)} {card.gathering_at}")
     if card.deadline:
-        lines.append(f"Osa senast: {card.deadline}")
+        lines.append(f"{style('Osa senast:', BOLD)} {card.deadline}")
     if card.location.name:
-        lines.append(f"Plats: {card.location.name}")
+        lines.append(f"{style('Plats:', BOLD)} {card.location.name}")
     if card.location.address:
-        lines.append(f"Adress: {card.location.address}")
+        lines.append(f"{style('Adress:', BOLD)} {card.location.address}")
 
     if card.description:
         lines.append("")
-        lines.append("Beskrivning:")
+        lines.append(style("Beskrivning:", BOLD))
         lines.extend(wrap_text(card.description, width=78))
 
     if card.has_rsvp:
         lines.append("")
-        lines.append("Deltagare:")
+        lines.append(style("Deltagare:", BOLD))
         lines.extend(render_participant_section("Kommer", card.participants.accepted))
         lines.extend(render_participant_section("Kommer inte", card.participants.declined))
         lines.extend(render_participant_section("Ej svarat", card.participants.unanswered))
 
     if card.map_url:
         lines.append("")
-        lines.append(f"Karta: {card.map_url}")
+        lines.append(f"{style('Karta:', BOLD)} {card.map_url}")
 
     return "\n".join(lines)
 
 
 def render_participant_section(label: str, names: list[str]) -> list[str]:
     if not names:
-        return [f"- {label}: 0"]
+        return [f"- {style(label + ':', BOLD)} 0"]
     sorted_names = sorted(names, key=sort_name_key)
-    rendered = [f"- {label}: {len(names)}"]
+    rendered = [f"- {style(label + ':', BOLD)} {len(names)}"]
     rendered.extend(f"  {name}" for name in sorted_names)
     return rendered
 
@@ -106,3 +111,7 @@ def normalize_swedish_months(value: str | None) -> str | None:
 
 def sort_name_key(value: str) -> str:
     return value.casefold()
+
+
+def style(value: str, *codes: str) -> str:
+    return f"{''.join(codes)}{value}{RESET}"
