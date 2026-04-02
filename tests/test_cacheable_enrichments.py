@@ -26,6 +26,7 @@ from laget_event_cards.enrich.transit import (
 )
 from laget_event_cards.enrich.weather import (
     DEFAULT_WEATHER_TTL,
+    find_best_forecast,
     extract_fresh_weather_payload,
     weather_cache_entry,
     weather_cache_key,
@@ -57,6 +58,49 @@ class CacheableEnrichmentTests(unittest.TestCase):
                 ttl=DEFAULT_WEATHER_TTL,
             )
         )
+
+    def test_weather_forecast_uses_stockholm_local_time_for_naive_event_start(self) -> None:
+        payload = {
+            "timeSeries": [
+                {
+                    "validTime": "2026-04-08T15:00:00Z",
+                    "parameters": [
+                        {"name": "t", "values": [7]},
+                        {"name": "Wsymb2", "values": [3]},
+                    ],
+                },
+                {
+                    "validTime": "2026-04-08T16:00:00Z",
+                    "parameters": [
+                        {"name": "t", "values": [8]},
+                        {"name": "Wsymb2", "values": [5]},
+                    ],
+                },
+            ]
+        }
+
+        forecast = find_best_forecast(payload, starts_at=datetime(2026, 4, 8, 18, 0))
+
+        self.assertIsNotNone(forecast)
+        self.assertEqual(forecast.valid_at.isoformat(), "2026-04-08T16:00:00+00:00")
+        self.assertEqual(forecast.temperature_c, 8.0)
+
+    def test_weather_forecast_returns_none_when_event_is_outside_smhi_horizon(self) -> None:
+        payload = {
+            "timeSeries": [
+                {
+                    "validTime": "2026-04-08T16:00:00Z",
+                    "parameters": [
+                        {"name": "t", "values": [8]},
+                        {"name": "Wsymb2", "values": [5]},
+                    ],
+                },
+            ]
+        }
+
+        forecast = find_best_forecast(payload, starts_at=datetime(2026, 4, 12, 15, 0))
+
+        self.assertIsNone(forecast)
 
     def test_driving_cache_round_trip(self) -> None:
         estimate = TravelEstimate(mode="driving", duration_minutes=33, distance_km=30.1, source="OSRM")

@@ -4,6 +4,7 @@ from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
+from zoneinfo import ZoneInfo
 import requests
 
 from laget_event_cards.enrich.cache import JsonCache
@@ -16,6 +17,8 @@ SMHI_FORECAST_URL_TEMPLATE = (
 )
 DEFAULT_WEATHER_CACHE_PATH = Path(".local/state/weather-cache.json")
 DEFAULT_WEATHER_TTL = timedelta(hours=3)
+DEFAULT_FORECAST_MATCH_WINDOW = timedelta(hours=6)
+LOCAL_TIMEZONE = ZoneInfo("Europe/Stockholm")
 
 WEATHER_SYMBOLS = {
     1: "klart",
@@ -55,6 +58,7 @@ def enrich_cards_with_weather(
     cache_path: Path = DEFAULT_WEATHER_CACHE_PATH,
     now: datetime | None = None,
     ttl: timedelta = DEFAULT_WEATHER_TTL,
+    match_window: timedelta = DEFAULT_FORECAST_MATCH_WINDOW,
     summary: EnrichmentSummary | None = None,
 ) -> list[EventCard]:
     cache = JsonCache(cache_path)
@@ -86,7 +90,7 @@ def enrich_cards_with_weather(
                 continue
             cache.set(cache_key, weather_cache_entry(payload, fetched_at=current_time))
 
-        forecast = find_best_forecast(payload, starts_at=card.starts_at)
+        forecast = find_best_forecast(payload, starts_at=card.starts_at, match_window=match_window)
         if forecast is None:
             if summary is not None:
                 summary.weather_failures += 1
@@ -109,7 +113,12 @@ def fetch_smhi_forecast(session, *, lat: float, lon: float) -> dict[str, Any]:
     return response.json()
 
 
-def find_best_forecast(payload: dict[str, Any], *, starts_at: datetime) -> WeatherForecast | None:
+def find_best_forecast(
+    payload: dict[str, Any],
+    *,
+    starts_at: datetime,
+    match_window: timedelta = DEFAULT_FORECAST_MATCH_WINDOW,
+) -> WeatherForecast | None:
     time_series = payload.get("timeSeries") or []
     if not time_series:
         return None
@@ -127,7 +136,10 @@ def find_best_forecast(payload: dict[str, Any], *, starts_at: datetime) -> Weath
             best_distance = distance
             best_entry = entry
 
-    if best_entry is None:
+    if best_entry is None or best_distance is None:
+        return None
+
+    if best_distance > match_window.total_seconds():
         return None
 
     data = best_entry.get("data")
@@ -171,7 +183,7 @@ def parse_valid_time(value: str | None) -> datetime | None:
 
 def ensure_utc(value: datetime) -> datetime:
     if value.tzinfo is None:
-        return value.replace(tzinfo=UTC)
+        return value.replace(tzinfo=LOCAL_TIMEZONE).astimezone(UTC)
     return value.astimezone(UTC)
 
 
