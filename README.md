@@ -31,28 +31,28 @@ Then show upcoming cards:
 laget-event-cards show
 ```
 
-With weather enrichment from SMHI for events that have coordinates:
+By default, `show` now includes:
+
+- geocoding for missing coordinates
+- weather
+- driving time
+
+You can opt out with:
+
+- `--no-geocode`
+- `--no-weather`
+- `--no-travel`
+
+Show all upcoming events with the default enrichments:
 
 ```bash
-laget-event-cards show --weather
-```
-
-If an event only has a place name or address, geocoding can resolve coordinates first:
-
-```bash
-laget-event-cards show --geocode --weather
-```
-
-Driving time from your home address:
-
-```bash
-laget-event-cards show --all-events --geocode --travel
+laget-event-cards show --all-events
 ```
 
 Public transport time from your home address:
 
 ```bash
-laget-event-cards show --all-events --geocode --transit
+laget-event-cards show --all-events --transit
 ```
 
 Credentials can still be provided via:
@@ -76,16 +76,16 @@ ResRobot API key for public transport can be provided via:
 ## Commands
 
 - `laget-event-cards show`
-  Renders upcoming event cards in the terminal.
+  Renders upcoming event cards in the terminal, with geocoding, weather, and driving time enabled by default.
 
-- `laget-event-cards show --weather`
-  Adds SMHI forecast data for events where the scraper can resolve coordinates, using a local cache per event location. Weather cache entries refresh after 3 hours.
+- `laget-event-cards show --no-weather`
+  Skips SMHI weather enrichment.
 
-- `laget-event-cards show --geocode`
-  Resolves missing coordinates from place or address names using Nominatim and a local cache.
+- `laget-event-cards show --no-geocode`
+  Skips geocoding for events that do not already have coordinates.
 
-- `laget-event-cards show --travel`
-  Adds driving time from your configured home address using OSRM and a local cache. Driving cache entries refresh after 24 hours.
+- `laget-event-cards show --no-travel`
+  Skips driving time enrichment.
 
 - `laget-event-cards show --transit`
   Adds public transport time from your configured home address using Trafiklab ResRobot and a local cache. Transit cache entries refresh after 12 hours. Requires a ResRobot API key.

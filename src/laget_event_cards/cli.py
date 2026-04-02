@@ -32,9 +32,9 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="Show all upcoming events instead of only events with RSVP details.",
     )
-    show_parser.add_argument("--weather", action="store_true", help="Fetch weather from SMHI for events with coordinates.")
-    show_parser.add_argument("--geocode", action="store_true", help="Resolve missing event coordinates from place/address names.")
-    show_parser.add_argument("--travel", action="store_true", help="Fetch driving time from the configured home address.")
+    show_parser.add_argument("--no-weather", action="store_true", help="Skip weather enrichment.")
+    show_parser.add_argument("--no-geocode", action="store_true", help="Skip geocoding for missing coordinates.")
+    show_parser.add_argument("--no-travel", action="store_true", help="Skip driving-time enrichment.")
     show_parser.add_argument("--transit", action="store_true", help="Fetch public transport time from the configured home address.")
     show_parser.add_argument("--home-address", default=None, help="Override configured home address for travel calculations.")
     show_parser.add_argument("--resrobot-api-key", default=None, help="Override the Trafiklab ResRobot API key for public transport.")
@@ -72,9 +72,9 @@ def build_parser() -> argparse.ArgumentParser:
         default=None,
         help="Render cards from an existing event_cards.json file instead of scraping live.",
     )
-    show_cards_parser.add_argument("--weather", action="store_true", help="Fetch weather from SMHI for events with coordinates.")
-    show_cards_parser.add_argument("--geocode", action="store_true", help="Resolve missing event coordinates from place/address names.")
-    show_cards_parser.add_argument("--travel", action="store_true", help="Fetch driving time from the configured home address.")
+    show_cards_parser.add_argument("--no-weather", action="store_true", help="Skip weather enrichment.")
+    show_cards_parser.add_argument("--no-geocode", action="store_true", help="Skip geocoding for missing coordinates.")
+    show_cards_parser.add_argument("--no-travel", action="store_true", help="Skip driving-time enrichment.")
     show_cards_parser.add_argument("--transit", action="store_true", help="Fetch public transport time from the configured home address.")
     show_cards_parser.add_argument("--home-address", default=None, help="Override configured home address for travel calculations.")
     show_cards_parser.add_argument("--resrobot-api-key", default=None, help="Override the Trafiklab ResRobot API key for public transport.")
@@ -111,6 +111,9 @@ def main() -> int:
         os.environ.get("LAGET_RESROBOT_API_KEY"),
         config.resrobot_api_key,
     )
+    use_geocode = not getattr(args, "no_geocode", False)
+    use_weather = not getattr(args, "no_weather", False)
+    use_travel = not getattr(args, "no_travel", False)
     session = LagetSession(state_path=state_path)
 
     if args.command == "init-config":
@@ -136,11 +139,11 @@ def main() -> int:
         cards = [event_card_from_dict(card_dict) for card_dict in card_dicts]
         cards = filter_cards(cards, all_events=args.all_events)
         summary = EnrichmentSummary()
-        if args.geocode or args.weather or args.travel or args.transit:
+        if use_geocode or use_weather or use_travel or args.transit:
             from laget_event_cards.enrich.geocoding import Geocoder
 
             cards = Geocoder(session=create_geocoding_session()).enrich_cards(cards, summary=summary)
-        if args.travel:
+        if use_travel:
             from laget_event_cards.enrich.travel import enrich_cards_with_driving_time
 
             cards = enrich_cards_with_driving_time(
@@ -161,7 +164,7 @@ def main() -> int:
                 api_key=resrobot_api_key,
                 summary=summary,
             )
-        if args.weather:
+        if use_weather:
             from laget_event_cards.enrich.weather import enrich_cards_with_weather
 
             cards = enrich_cards_with_weather(session=create_weather_session(), cards=cards, summary=summary)
@@ -243,11 +246,11 @@ def main() -> int:
         cards = [event_card_from_dict(card_dict) for card_dict in card_dicts]
         cards = filter_cards(cards, all_events=args.all_events)
         summary = EnrichmentSummary()
-        if args.geocode or args.weather or args.travel or args.transit:
+        if use_geocode or use_weather or use_travel or args.transit:
             from laget_event_cards.enrich.geocoding import Geocoder
 
             cards = Geocoder(session=create_geocoding_session()).enrich_cards(cards, summary=summary)
-        if args.travel:
+        if use_travel:
             from laget_event_cards.enrich.travel import enrich_cards_with_driving_time
 
             cards = enrich_cards_with_driving_time(
@@ -268,7 +271,7 @@ def main() -> int:
                 api_key=resrobot_api_key,
                 summary=summary,
             )
-        if args.weather:
+        if use_weather:
             from laget_event_cards.enrich.weather import enrich_cards_with_weather
 
             cards = enrich_cards_with_weather(session=create_weather_session(), cards=cards, summary=summary)
