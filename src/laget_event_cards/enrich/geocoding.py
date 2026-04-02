@@ -55,7 +55,13 @@ class Geocoder:
                 longitude=longitude,
                 address=card.location.address or result.get("display_name"),
             )
-            enriched.append(replace(card, location=updated_location))
+            enriched.append(
+                replace(
+                    card,
+                    location=updated_location,
+                    map_url=card.map_url or build_google_maps_url(latitude=latitude, longitude=longitude),
+                )
+            )
         return enriched
 
     def lookup(self, query: str) -> dict[str, Any] | None:
@@ -137,6 +143,10 @@ def swedenize(value: str) -> str:
 
 def normalize_query(value: str) -> str:
     return " ".join(value.casefold().split())
+
+
+def build_google_maps_url(*, latitude: float, longitude: float) -> str:
+    return f"https://www.google.com/maps/search/?api=1&query={latitude:.6f}%2c{longitude:.6f}"
 
 
 def geocode_candidates(query: str) -> list[str]:
