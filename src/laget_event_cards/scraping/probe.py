@@ -3,7 +3,13 @@ from __future__ import annotations
 from datetime import datetime
 from pathlib import Path
 from urllib.parse import urljoin
-from laget_event_cards.scraping.parsing import extract_event_id, parse_event_details, parse_invitation_links, parse_site_upcoming_events
+from laget_event_cards.scraping.parsing import (
+    extract_event_id,
+    parse_event_details,
+    parse_invitation_links,
+    parse_site_event_page_details,
+    parse_site_upcoming_events,
+)
 from laget_event_cards.scraping.session import BASE_URL, save_json
 
 
@@ -89,6 +95,20 @@ def inspect_combined_events(
             event_id = card.get("event_id")
             if not event_id:
                 continue
+            event_response = session.get(card["source_url"])
+            event_response.raise_for_status()
+            event_html = event_response.text
+            if save_html:
+                event_pages_dir = site_output_dir / "event_pages"
+                event_pages_dir.mkdir(parents=True, exist_ok=True)
+                (event_pages_dir / f"{sanitize_filename(event_id)}.html").write_text(event_html, encoding="utf-8")
+
+            enriched = parse_site_event_page_details(
+                event_html,
+                event_id=event_id,
+                title_hint=card.get("title"),
+            ).to_dict()
+            card = merge_event_dicts(card, enriched)
             existing = combined_by_event_id.get(event_id)
             if existing is None:
                 combined_by_event_id[event_id] = card

@@ -126,6 +126,43 @@ def parse_site_upcoming_events(html: str, site_name: str, site_url: str) -> list
     return cards
 
 
+def parse_site_event_page_details(
+    html: str,
+    *,
+    event_id: str,
+    title_hint: str | None = None,
+) -> EventCard:
+    soup = BeautifulSoup(html, "html.parser")
+    title = title_hint or find_event_title_from_page(soup, event_id)
+    details_root = find_selected_event_details_root(soup, event_id)
+
+    location_name = None
+    description = None
+
+    if details_root is not None:
+        place_node = details_root.select_one(".fullCalendar__icon--place")
+        if place_node and place_node.parent is not None:
+            location_name = clean_text(place_node.parent.get_text(" ", strip=True))
+
+        note_label = details_root.find(string=re.compile(r"Anteckning:", re.IGNORECASE))
+        if note_label:
+            note_container = getattr(note_label, "parent", None)
+            while note_container is not None and getattr(note_container, "name", None) != "div":
+                note_container = getattr(note_container, "parent", None)
+            if note_container is not None:
+                note_text = clean_text(note_container.get_text(" ", strip=True))
+                note_text = re.sub(r"^Anteckning:\s*", "", note_text, flags=re.IGNORECASE).strip()
+                description = note_text or None
+
+    return EventCard(
+        source_id=event_id,
+        event_id=event_id,
+        title=title,
+        location=EventLocation(name=location_name),
+        description=description,
+    )
+
+
 def parse_participants(soup: BeautifulSoup) -> EventParticipantStatus:
     participants = EventParticipantStatus()
 
@@ -271,4 +308,17 @@ def extract_event_id(value: str) -> str | None:
         return parts[-1]
     if parts and parts[0].isdigit():
         return parts[0]
+    return None
+
+
+def find_event_title_from_page(soup: BeautifulSoup, event_id: str) -> str | None:
+    anchor = soup.find("a", href=re.compile(rf"eventId={re.escape(event_id)}\b", re.IGNORECASE))
+    return text_or_none(anchor)
+
+
+def find_selected_event_details_root(soup: BeautifulSoup, event_id: str):
+    for container in soup.select(".js-selected-event-details-placeholder"):
+        hidden = container.select_one(f'input[name="eventId"][value="{event_id}"]')
+        if hidden is not None:
+            return container
     return None
