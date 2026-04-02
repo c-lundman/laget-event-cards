@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import replace
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 import requests
@@ -15,6 +15,7 @@ SMHI_FORECAST_URL_TEMPLATE = (
     "geotype/point/lon/{lon}/lat/{lat}/data.json"
 )
 DEFAULT_WEATHER_CACHE_PATH = Path(".local/state/weather-cache.json")
+DEFAULT_WEATHER_TTL = timedelta(hours=6)
 
 WEATHER_SYMBOLS = {
     1: "klart",
@@ -52,9 +53,12 @@ def enrich_cards_with_weather(
     cards: list[EventCard],
     *,
     cache_path: Path = DEFAULT_WEATHER_CACHE_PATH,
+    now: datetime | None = None,
+    ttl: timedelta = DEFAULT_WEATHER_TTL,
 ) -> list[EventCard]:
     cache = JsonCache(cache_path)
     enriched: list[EventCard] = []
+    current_time = ensure_utc(now or datetime.now(UTC))
 
     for card in cards:
         if card.starts_at is None:
@@ -67,14 +71,15 @@ def enrich_cards_with_weather(
             continue
 
         cache_key = weather_cache_key(lat=lat, lon=lon)
-        payload = cache.get(cache_key)
+        cache_entry = cache.get(cache_key)
+        payload = extract_fresh_weather_payload(cache_entry, now=current_time, ttl=ttl)
         if payload is None:
             try:
                 payload = fetch_smhi_forecast(session, lat=lat, lon=lon)
             except requests.RequestException:
                 enriched.append(card)
                 continue
-            cache.set(cache_key, payload)
+            cache.set(cache_key, weather_cache_entry(payload, fetched_at=current_time))
 
         forecast = find_best_forecast(payload, starts_at=card.starts_at)
         if forecast is None:
@@ -186,3 +191,29 @@ def format_coordinate(value: float) -> str:
 
 def weather_cache_key(*, lat: float, lon: float) -> str:
     return f"{round(lat, 4):.4f},{round(lon, 4):.4f}"
+
+
+def weather_cache_entry(payload: dict[str, Any], *, fetched_at: datetime) -> dict[str, Any]:
+    return {
+        "fetched_at": ensure_utc(fetched_at).isoformat(),
+        "payload": payload,
+    }
+
+
+def extract_fresh_weather_payload(
+    cache_entry: dict[str, Any] | None,
+    *,
+    now: datetime,
+    ttl: timedelta,
+) -> dict[str, Any] | None:
+    if not cache_entry:
+        return None
+    if "payload" not in cache_entry:
+        return None
+    fetched_at = parse_valid_time(cache_entry.get("fetched_at"))
+    if fetched_at is None:
+        return None
+    if ensure_utc(now) - fetched_at > ttl:
+        return None
+    payload = cache_entry.get("payload")
+    return payload if isinstance(payload, dict) else None

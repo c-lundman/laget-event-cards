@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 import sys
 import unittest
@@ -12,13 +12,39 @@ if str(SRC) not in sys.path:
 
 from laget_event_cards.enrich.travel import driving_cache_key, estimate_from_cache_payload as driving_from_cache, estimate_to_cache_payload as driving_to_cache
 from laget_event_cards.enrich.transit import estimate_from_cache_payload as transit_from_cache, estimate_to_cache_payload as transit_to_cache, transit_cache_key
-from laget_event_cards.enrich.weather import weather_cache_key
+from laget_event_cards.enrich.weather import (
+    DEFAULT_WEATHER_TTL,
+    extract_fresh_weather_payload,
+    weather_cache_entry,
+    weather_cache_key,
+)
 from laget_event_cards.models import TravelEstimate
 
 
 class CacheableEnrichmentTests(unittest.TestCase):
     def test_weather_cache_key_rounds_coordinates(self) -> None:
         self.assertEqual(weather_cache_key(lat=59.296519, lon=17.9759432), "59.2965,17.9759")
+
+    def test_weather_cache_entry_expires_after_ttl(self) -> None:
+        fetched_at = datetime(2026, 4, 2, 12, 0, tzinfo=UTC)
+        payload = {"timeSeries": [{"time": "2026-04-02T13:00:00Z"}]}
+        entry = weather_cache_entry(payload, fetched_at=fetched_at)
+
+        self.assertEqual(
+            extract_fresh_weather_payload(
+                entry,
+                now=fetched_at + timedelta(hours=2),
+                ttl=DEFAULT_WEATHER_TTL,
+            ),
+            payload,
+        )
+        self.assertIsNone(
+            extract_fresh_weather_payload(
+                entry,
+                now=fetched_at + timedelta(hours=7),
+                ttl=DEFAULT_WEATHER_TTL,
+            )
+        )
 
     def test_driving_cache_round_trip(self) -> None:
         estimate = TravelEstimate(mode="driving", duration_minutes=33, distance_km=30.1, source="OSRM")

@@ -79,7 +79,7 @@ ResRobot API key for public transport can be provided via:
   Renders upcoming event cards in the terminal.
 
 - `laget-event-cards show --weather`
-  Adds SMHI forecast data for events where the scraper can resolve coordinates, using a local cache per event location.
+  Adds SMHI forecast data for events where the scraper can resolve coordinates, using a local cache per event location. Weather cache entries refresh after 6 hours.
 
 - `laget-event-cards show --geocode`
   Resolves missing coordinates from place or address names using Nominatim and a local cache.
