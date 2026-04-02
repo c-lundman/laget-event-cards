@@ -2,9 +2,11 @@ from __future__ import annotations
 
 from dataclasses import replace
 from datetime import UTC, datetime
+from pathlib import Path
 from typing import Any
 import requests
 
+from laget_event_cards.enrich.cache import JsonCache
 from laget_event_cards.models import EventCard, WeatherForecast
 
 
@@ -12,6 +14,7 @@ SMHI_FORECAST_URL_TEMPLATE = (
     "https://opendata-download-metfcst.smhi.se/api/category/snow1g/version/1/"
     "geotype/point/lon/{lon}/lat/{lat}/data.json"
 )
+DEFAULT_WEATHER_CACHE_PATH = Path(".local/state/weather-cache.json")
 
 WEATHER_SYMBOLS = {
     1: "klart",
@@ -44,8 +47,13 @@ WEATHER_SYMBOLS = {
 }
 
 
-def enrich_cards_with_weather(session, cards: list[EventCard]) -> list[EventCard]:
-    cache: dict[tuple[float, float], dict[str, Any]] = {}
+def enrich_cards_with_weather(
+    session,
+    cards: list[EventCard],
+    *,
+    cache_path: Path = DEFAULT_WEATHER_CACHE_PATH,
+) -> list[EventCard]:
+    cache = JsonCache(cache_path)
     enriched: list[EventCard] = []
 
     for card in cards:
@@ -58,7 +66,7 @@ def enrich_cards_with_weather(session, cards: list[EventCard]) -> list[EventCard
             enriched.append(card)
             continue
 
-        cache_key = (round(lat, 4), round(lon, 4))
+        cache_key = weather_cache_key(lat=lat, lon=lon)
         payload = cache.get(cache_key)
         if payload is None:
             try:
@@ -66,7 +74,7 @@ def enrich_cards_with_weather(session, cards: list[EventCard]) -> list[EventCard
             except requests.RequestException:
                 enriched.append(card)
                 continue
-            cache[cache_key] = payload
+            cache.set(cache_key, payload)
 
         forecast = find_best_forecast(payload, starts_at=card.starts_at)
         if forecast is None:
@@ -174,3 +182,7 @@ def to_float(value: Any) -> float | None:
 
 def format_coordinate(value: float) -> str:
     return f"{value:.6f}".rstrip("0").rstrip(".")
+
+
+def weather_cache_key(*, lat: float, lon: float) -> str:
+    return f"{round(lat, 4):.4f},{round(lon, 4):.4f}"

@@ -2,15 +2,18 @@ from __future__ import annotations
 
 from dataclasses import replace
 from math import ceil
+from pathlib import Path
 from typing import Any
 import requests
 from urllib.parse import quote_plus
 
+from laget_event_cards.enrich.cache import JsonCache
 from laget_event_cards.enrich.geocoding import Geocoder, swedenize
 from laget_event_cards.models import EventCard, TravelEstimate
 
 
 OSRM_ROUTE_URL_TEMPLATE = "https://router.project-osrm.org/route/v1/driving/{coordinates}"
+DEFAULT_TRAVEL_CACHE_PATH = Path(".local/state/driving-cache.json")
 
 
 def enrich_cards_with_driving_time(
@@ -19,6 +22,7 @@ def enrich_cards_with_driving_time(
     cards: list[EventCard],
     *,
     home_address: str | None,
+    cache_path: Path = DEFAULT_TRAVEL_CACHE_PATH,
 ) -> list[EventCard]:
     if not home_address:
         return cards
@@ -33,7 +37,7 @@ def enrich_cards_with_driving_time(
     if home_lat is None or home_lon is None:
         return cards
 
-    cache: dict[tuple[float, float], TravelEstimate | None] = {}
+    cache = JsonCache(cache_path)
     enriched: list[EventCard] = []
 
     for card in cards:
@@ -43,9 +47,15 @@ def enrich_cards_with_driving_time(
             enriched.append(card)
             continue
 
-        cache_key = (round(lat, 4), round(lon, 4))
-        estimate = cache.get(cache_key)
-        if estimate is None and cache_key not in cache:
+        cache_key = driving_cache_key(
+            home_lat=home_lat,
+            home_lon=home_lon,
+            event_lat=lat,
+            event_lon=lon,
+        )
+        cached_payload = cache.get(cache_key)
+        estimate = estimate_from_cache_payload(cached_payload)
+        if estimate is None and cached_payload is None:
             estimate = fetch_driving_estimate(
                 routing_session,
                 home_lat=home_lat,
@@ -53,7 +63,7 @@ def enrich_cards_with_driving_time(
                 event_lat=lat,
                 event_lon=lon,
             )
-            cache[cache_key] = estimate
+            cache.set(cache_key, estimate_to_cache_payload(estimate))
 
         if estimate is None:
             enriched.append(card)
@@ -130,4 +140,35 @@ def build_google_directions_url(*, home_address: str, event_lat: float, event_lo
         f"&origin={origin}"
         f"&destination={destination}"
         "&travelmode=driving"
+    )
+
+
+def driving_cache_key(*, home_lat: float, home_lon: float, event_lat: float, event_lon: float) -> str:
+    return (
+        f"{round(home_lat, 4):.4f},{round(home_lon, 4):.4f}"
+        f"->{round(event_lat, 4):.4f},{round(event_lon, 4):.4f}"
+    )
+
+
+def estimate_to_cache_payload(estimate: TravelEstimate | None) -> dict[str, Any] | None:
+    if estimate is None:
+        return None
+    return {
+        "mode": estimate.mode,
+        "duration_minutes": estimate.duration_minutes,
+        "distance_km": estimate.distance_km,
+        "transfers": estimate.transfers,
+        "source": estimate.source,
+    }
+
+
+def estimate_from_cache_payload(payload: dict[str, Any] | None) -> TravelEstimate | None:
+    if not payload:
+        return None
+    return TravelEstimate(
+        mode=payload.get("mode"),
+        duration_minutes=payload.get("duration_minutes"),
+        distance_km=payload.get("distance_km"),
+        transfers=payload.get("transfers"),
+        source=payload.get("source"),
     )

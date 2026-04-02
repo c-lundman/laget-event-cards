@@ -2,16 +2,19 @@ from __future__ import annotations
 
 from dataclasses import replace
 from datetime import datetime
+from pathlib import Path
 import re
 from typing import Any
 from urllib.parse import quote_plus
 import requests
 
+from laget_event_cards.enrich.cache import JsonCache
 from laget_event_cards.enrich.geocoding import Geocoder, swedenize
 from laget_event_cards.models import EventCard, TravelEstimate
 
 
 RESROBOT_TRIP_URL = "https://api.resrobot.se/v2.1/trip"
+DEFAULT_TRANSIT_CACHE_PATH = Path(".local/state/transit-cache.json")
 
 
 def enrich_cards_with_transit_time(
@@ -21,6 +24,7 @@ def enrich_cards_with_transit_time(
     *,
     home_address: str | None,
     api_key: str | None,
+    cache_path: Path = DEFAULT_TRANSIT_CACHE_PATH,
 ) -> list[EventCard]:
     if not home_address or not api_key:
         return cards
@@ -35,7 +39,7 @@ def enrich_cards_with_transit_time(
     if home_lat is None or home_lon is None:
         return cards
 
-    cache: dict[tuple[float, float, str], TravelEstimate | None] = {}
+    cache = JsonCache(cache_path)
     enriched: list[EventCard] = []
 
     for card in cards:
@@ -48,9 +52,16 @@ def enrich_cards_with_transit_time(
             enriched.append(card)
             continue
 
-        cache_key = (round(lat, 4), round(lon, 4), card.starts_at.isoformat())
-        estimate = cache.get(cache_key)
-        if estimate is None and cache_key not in cache:
+        cache_key = transit_cache_key(
+            home_lat=home_lat,
+            home_lon=home_lon,
+            event_lat=lat,
+            event_lon=lon,
+            starts_at=card.starts_at,
+        )
+        cached_payload = cache.get(cache_key)
+        estimate = estimate_from_cache_payload(cached_payload)
+        if estimate is None and cached_payload is None:
             estimate = fetch_transit_estimate(
                 transit_session,
                 api_key=api_key,
@@ -61,7 +72,7 @@ def enrich_cards_with_transit_time(
                 starts_at=card.starts_at,
                 home_address=home_address,
             )
-            cache[cache_key] = estimate
+            cache.set(cache_key, estimate_to_cache_payload(estimate))
 
         if estimate is None:
             enriched.append(card)
@@ -156,4 +167,45 @@ def build_google_transit_url(*, home_address: str, event_lat: float, event_lon: 
         f"&origin={origin}"
         f"&destination={destination}"
         "&travelmode=transit"
+    )
+
+
+def transit_cache_key(
+    *,
+    home_lat: float,
+    home_lon: float,
+    event_lat: float,
+    event_lon: float,
+    starts_at: datetime,
+) -> str:
+    return (
+        f"{round(home_lat, 4):.4f},{round(home_lon, 4):.4f}"
+        f"->{round(event_lat, 4):.4f},{round(event_lon, 4):.4f}"
+        f"@{starts_at.isoformat()}"
+    )
+
+
+def estimate_to_cache_payload(estimate: TravelEstimate | None) -> dict[str, Any] | None:
+    if estimate is None:
+        return None
+    return {
+        "mode": estimate.mode,
+        "duration_minutes": estimate.duration_minutes,
+        "distance_km": estimate.distance_km,
+        "transfers": estimate.transfers,
+        "source": estimate.source,
+        "directions_url": estimate.directions_url,
+    }
+
+
+def estimate_from_cache_payload(payload: dict[str, Any] | None) -> TravelEstimate | None:
+    if not payload:
+        return None
+    return TravelEstimate(
+        mode=payload.get("mode"),
+        duration_minutes=payload.get("duration_minutes"),
+        distance_km=payload.get("distance_km"),
+        transfers=payload.get("transfers"),
+        source=payload.get("source"),
+        directions_url=payload.get("directions_url"),
     )
