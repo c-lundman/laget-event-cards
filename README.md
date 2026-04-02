@@ -30,6 +30,12 @@ With weather enrichment from SMHI for events that have coordinates:
 laget-event-cards show --weather
 ```
 
+If an event only has a place name or address, geocoding can resolve coordinates first:
+
+```bash
+laget-event-cards show --geocode --weather
+```
+
 Credentials can still be provided via:
 
 - `--email` and `--password`
@@ -43,6 +49,9 @@ Credentials can still be provided via:
 
 - `laget-event-cards show --weather`
   Adds SMHI forecast data for events where the scraper can resolve coordinates.
+
+- `laget-event-cards show --geocode`
+  Resolves missing coordinates from place or address names using Nominatim and a local cache.
 
 - `laget-event-cards show --save-html`
   Also saves fetched HTML and merged JSON under `.local/debug`.

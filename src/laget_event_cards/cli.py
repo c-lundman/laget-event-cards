@@ -32,6 +32,7 @@ def build_parser() -> argparse.ArgumentParser:
         help="Show all upcoming events instead of only events with RSVP details.",
     )
     show_parser.add_argument("--weather", action="store_true", help="Fetch weather from SMHI for events with coordinates.")
+    show_parser.add_argument("--geocode", action="store_true", help="Resolve missing event coordinates from place/address names.")
 
     inspect_home_parser = subparsers.add_parser("inspect-home", help="Log in and inspect the logged-in home page.")
     add_common_auth_args(inspect_home_parser)
@@ -67,6 +68,7 @@ def build_parser() -> argparse.ArgumentParser:
         help="Render cards from an existing event_cards.json file instead of scraping live.",
     )
     show_cards_parser.add_argument("--weather", action="store_true", help="Fetch weather from SMHI for events with coordinates.")
+    show_cards_parser.add_argument("--geocode", action="store_true", help="Resolve missing event coordinates from place/address names.")
 
     init_config_parser = subparsers.add_parser("init-config", help="Create or update a local config file.")
     init_config_parser.add_argument("--output-dir", type=Path, default=Path(".local/debug"))
@@ -114,6 +116,10 @@ def main() -> int:
             )
         cards = [event_card_from_dict(card_dict) for card_dict in card_dicts]
         cards = filter_cards(cards, all_events=args.all_events)
+        if args.geocode or args.weather:
+            from laget_event_cards.enrich.geocoding import Geocoder
+
+            cards = Geocoder(session=create_geocoding_session()).enrich_cards(cards)
         if args.weather:
             from laget_event_cards.enrich.weather import enrich_cards_with_weather
 
@@ -194,6 +200,10 @@ def main() -> int:
             )
         cards = [event_card_from_dict(card_dict) for card_dict in card_dicts]
         cards = filter_cards(cards, all_events=args.all_events)
+        if args.geocode or args.weather:
+            from laget_event_cards.enrich.geocoding import Geocoder
+
+            cards = Geocoder(session=create_geocoding_session()).enrich_cards(cards)
         if args.weather:
             from laget_event_cards.enrich.weather import enrich_cards_with_weather
 
@@ -342,6 +352,18 @@ def create_weather_session() -> requests.Session:
                 "Mozilla/5.0 (X11; Linux x86_64) "
                 "AppleWebKit/537.36 (KHTML, like Gecko) "
                 "Chrome/135.0.0.0 Safari/537.36"
+            )
+        }
+    )
+    return session
+
+
+def create_geocoding_session() -> requests.Session:
+    session = requests.Session()
+    session.headers.update(
+        {
+            "User-Agent": (
+                "laget-event-cards/0.1 (local CLI geocoder)"
             )
         }
     )
