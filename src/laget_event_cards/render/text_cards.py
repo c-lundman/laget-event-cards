@@ -195,6 +195,13 @@ def build_short_geocoded_address(parts: list[str]) -> str | None:
         return f"{street}, {locality}"
     if street:
         return street
+    venue = find_venue_part(parts)
+    if venue and postal_index is not None and locality:
+        return f"{venue}, {parts[postal_index]}, {locality}"
+    if venue and locality:
+        return f"{venue}, {locality}"
+    if venue:
+        return venue
     return None
 
 
@@ -212,6 +219,23 @@ def find_street_part(parts: list[str]) -> str | None:
     for part in parts:
         lowered = part.casefold()
         if any(suffix in lowered for suffix in street_suffixes):
+            return part
+    return None
+
+
+def find_venue_part(parts: list[str]) -> str | None:
+    venue_markers = (
+        "ip",
+        "idrottsplats",
+        "bollplan",
+        "arena",
+        "plan",
+        "sporthall",
+        "hallen",
+    )
+    for part in parts:
+        lowered = part.casefold()
+        if any(marker in lowered for marker in venue_markers):
             return part
     return None
 
