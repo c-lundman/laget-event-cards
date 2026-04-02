@@ -7,7 +7,7 @@ from pathlib import Path
 from typing import Any
 import requests
 
-from laget_event_cards.models import EventCard, EventLocation
+from laget_event_cards.models import EnrichmentSummary, EventCard, EventLocation
 
 
 NOMINATIM_SEARCH_URL = "https://nominatim.openstreetmap.org/search"
@@ -21,7 +21,12 @@ class Geocoder:
         self.cache = self.load_cache()
         self.last_request_at = 0.0
 
-    def enrich_cards(self, cards: list[EventCard]) -> list[EventCard]:
+    def enrich_cards(
+        self,
+        cards: list[EventCard],
+        *,
+        summary: EnrichmentSummary | None = None,
+    ) -> list[EventCard]:
         enriched: list[EventCard] = []
 
         for card in cards:
@@ -31,21 +36,29 @@ class Geocoder:
 
             query = build_geocode_query(card)
             if not query:
+                if summary is not None:
+                    summary.missing_coordinates += 1
                 enriched.append(card)
                 continue
 
             try:
                 result = self.lookup(query)
             except requests.RequestException:
+                if summary is not None:
+                    summary.geocode_failures += 1
                 enriched.append(card)
                 continue
             if result is None:
+                if summary is not None:
+                    summary.geocode_failures += 1
                 enriched.append(card)
                 continue
 
             latitude = result.get("lat")
             longitude = result.get("lon")
             if latitude is None or longitude is None:
+                if summary is not None:
+                    summary.geocode_failures += 1
                 enriched.append(card)
                 continue
 

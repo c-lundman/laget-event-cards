@@ -10,7 +10,7 @@ from urllib.parse import quote_plus
 
 from laget_event_cards.enrich.cache import JsonCache
 from laget_event_cards.enrich.geocoding import Geocoder, swedenize
-from laget_event_cards.models import EventCard, TravelEstimate
+from laget_event_cards.models import EnrichmentSummary, EventCard, TravelEstimate
 
 
 OSRM_ROUTE_URL_TEMPLATE = "https://router.project-osrm.org/route/v1/driving/{coordinates}"
@@ -27,18 +27,25 @@ def enrich_cards_with_driving_time(
     cache_path: Path = DEFAULT_TRAVEL_CACHE_PATH,
     now: datetime | None = None,
     ttl: timedelta = DEFAULT_TRAVEL_TTL,
+    summary: EnrichmentSummary | None = None,
 ) -> list[EventCard]:
     if not home_address:
+        if summary is not None:
+            summary.missing_home_address = True
         return cards
 
     geocoder = Geocoder(session=geocoding_session)
     home_result = geocoder.lookup(swedenize(home_address))
     if home_result is None:
+        if summary is not None:
+            summary.missing_home_address = True
         return cards
 
     home_lat = home_result.get("lat")
     home_lon = home_result.get("lon")
     if home_lat is None or home_lon is None:
+        if summary is not None:
+            summary.missing_home_address = True
         return cards
 
     cache = JsonCache(cache_path)
@@ -49,6 +56,8 @@ def enrich_cards_with_driving_time(
         lat = card.location.latitude
         lon = card.location.longitude
         if lat is None or lon is None:
+            if summary is not None:
+                summary.missing_coordinates += 1
             enriched.append(card)
             continue
 
@@ -71,6 +80,8 @@ def enrich_cards_with_driving_time(
             cache.set(cache_key, cache_entry(estimate_to_cache_payload(estimate), fetched_at=current_time))
 
         if estimate is None:
+            if summary is not None:
+                summary.travel_failures += 1
             enriched.append(card)
             continue
         enriched.append(

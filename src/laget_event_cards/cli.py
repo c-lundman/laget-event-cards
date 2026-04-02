@@ -10,7 +10,7 @@ from pathlib import Path
 import requests
 from urllib.parse import parse_qs, urlparse
 from laget_event_cards.config import DEFAULT_CONFIG_PATH, AppConfig, load_config, write_config
-from laget_event_cards.models import EventCard, EventLocation, EventParticipantStatus, TravelEstimate, WeatherForecast
+from laget_event_cards.models import EnrichmentSummary, EventCard, EventLocation, EventParticipantStatus, TravelEstimate, WeatherForecast
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -135,10 +135,11 @@ def main() -> int:
             )
         cards = [event_card_from_dict(card_dict) for card_dict in card_dicts]
         cards = filter_cards(cards, all_events=args.all_events)
+        summary = EnrichmentSummary()
         if args.geocode or args.weather or args.travel or args.transit:
             from laget_event_cards.enrich.geocoding import Geocoder
 
-            cards = Geocoder(session=create_geocoding_session()).enrich_cards(cards)
+            cards = Geocoder(session=create_geocoding_session()).enrich_cards(cards, summary=summary)
         if args.travel:
             from laget_event_cards.enrich.travel import enrich_cards_with_driving_time
 
@@ -147,10 +148,9 @@ def main() -> int:
                 geocoding_session=create_geocoding_session(),
                 cards=cards,
                 home_address=home_address,
+                summary=summary,
             )
         if args.transit:
-            if not resrobot_api_key:
-                print("Transit enrichment skipped: missing ResRobot API key.", file=sys.stderr)
             from laget_event_cards.enrich.transit import enrich_cards_with_transit_time
 
             cards = enrich_cards_with_transit_time(
@@ -159,11 +159,13 @@ def main() -> int:
                 cards=cards,
                 home_address=home_address,
                 api_key=resrobot_api_key,
+                summary=summary,
             )
         if args.weather:
             from laget_event_cards.enrich.weather import enrich_cards_with_weather
 
-            cards = enrich_cards_with_weather(session=create_weather_session(), cards=cards)
+            cards = enrich_cards_with_weather(session=create_weather_session(), cards=cards, summary=summary)
+        print(render_enrichment_summary(summary), file=sys.stderr, end="")
         print(render_event_cards(cards))
         return 0
 
@@ -240,10 +242,11 @@ def main() -> int:
             )
         cards = [event_card_from_dict(card_dict) for card_dict in card_dicts]
         cards = filter_cards(cards, all_events=args.all_events)
+        summary = EnrichmentSummary()
         if args.geocode or args.weather or args.travel or args.transit:
             from laget_event_cards.enrich.geocoding import Geocoder
 
-            cards = Geocoder(session=create_geocoding_session()).enrich_cards(cards)
+            cards = Geocoder(session=create_geocoding_session()).enrich_cards(cards, summary=summary)
         if args.travel:
             from laget_event_cards.enrich.travel import enrich_cards_with_driving_time
 
@@ -252,10 +255,9 @@ def main() -> int:
                 geocoding_session=create_geocoding_session(),
                 cards=cards,
                 home_address=home_address,
+                summary=summary,
             )
         if args.transit:
-            if not resrobot_api_key:
-                print("Transit enrichment skipped: missing ResRobot API key.", file=sys.stderr)
             from laget_event_cards.enrich.transit import enrich_cards_with_transit_time
 
             cards = enrich_cards_with_transit_time(
@@ -264,11 +266,13 @@ def main() -> int:
                 cards=cards,
                 home_address=home_address,
                 api_key=resrobot_api_key,
+                summary=summary,
             )
         if args.weather:
             from laget_event_cards.enrich.weather import enrich_cards_with_weather
 
-            cards = enrich_cards_with_weather(session=create_weather_session(), cards=cards)
+            cards = enrich_cards_with_weather(session=create_weather_session(), cards=cards, summary=summary)
+        print(render_enrichment_summary(summary), file=sys.stderr, end="")
         print(render_event_cards(cards))
         return 0
 
@@ -418,6 +422,25 @@ def filter_cards(cards: list[EventCard], *, all_events: bool) -> list[EventCard]
     if all_events:
         return cards
     return [card for card in cards if card.has_rsvp]
+
+
+def render_enrichment_summary(summary: EnrichmentSummary) -> str:
+    lines: list[str] = []
+    if summary.missing_home_address:
+        lines.append("Travel enrichment skipped: missing home address.")
+    if summary.missing_resrobot_api_key:
+        lines.append("Transit enrichment skipped: missing ResRobot API key.")
+    if summary.geocode_failures:
+        lines.append(f"Geocoding unavailable for {summary.geocode_failures} eventer.")
+    if summary.weather_failures:
+        lines.append(f"Weather unavailable for {summary.weather_failures} eventer.")
+    if summary.travel_failures:
+        lines.append(f"Driving time unavailable for {summary.travel_failures} eventer.")
+    if summary.transit_failures:
+        lines.append(f"Transit unavailable for {summary.transit_failures} eventer.")
+    if not lines:
+        return ""
+    return "\n".join(lines) + "\n\n"
 
 
 def create_weather_session() -> requests.Session:

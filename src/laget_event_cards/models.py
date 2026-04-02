@@ -42,6 +42,17 @@ class TravelEstimate:
 
 
 @dataclass
+class EnrichmentSummary:
+    missing_coordinates: int = 0
+    geocode_failures: int = 0
+    weather_failures: int = 0
+    travel_failures: int = 0
+    transit_failures: int = 0
+    missing_home_address: bool = False
+    missing_resrobot_api_key: bool = False
+
+
+@dataclass
 class EventCard:
     source_id: str
     event_id: str | None = None

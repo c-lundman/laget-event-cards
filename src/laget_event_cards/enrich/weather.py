@@ -7,7 +7,7 @@ from typing import Any
 import requests
 
 from laget_event_cards.enrich.cache import JsonCache
-from laget_event_cards.models import EventCard, WeatherForecast
+from laget_event_cards.models import EnrichmentSummary, EventCard, WeatherForecast
 
 
 SMHI_FORECAST_URL_TEMPLATE = (
@@ -55,6 +55,7 @@ def enrich_cards_with_weather(
     cache_path: Path = DEFAULT_WEATHER_CACHE_PATH,
     now: datetime | None = None,
     ttl: timedelta = DEFAULT_WEATHER_TTL,
+    summary: EnrichmentSummary | None = None,
 ) -> list[EventCard]:
     cache = JsonCache(cache_path)
     enriched: list[EventCard] = []
@@ -67,6 +68,8 @@ def enrich_cards_with_weather(
         lat = card.location.latitude
         lon = card.location.longitude
         if lat is None or lon is None:
+            if summary is not None:
+                summary.missing_coordinates += 1
             enriched.append(card)
             continue
 
@@ -77,12 +80,16 @@ def enrich_cards_with_weather(
             try:
                 payload = fetch_smhi_forecast(session, lat=lat, lon=lon)
             except requests.RequestException:
+                if summary is not None:
+                    summary.weather_failures += 1
                 enriched.append(card)
                 continue
             cache.set(cache_key, weather_cache_entry(payload, fetched_at=current_time))
 
         forecast = find_best_forecast(payload, starts_at=card.starts_at)
         if forecast is None:
+            if summary is not None:
+                summary.weather_failures += 1
             enriched.append(card)
             continue
         enriched.append(replace(card, weather=forecast))

@@ -62,6 +62,27 @@ class RenderTests(unittest.TestCase):
         self.assertLess(rendered.index("Bil:"), rendered.index("Väg:"))
         self.assertIn("Hägerstensåsens bollplan, 129 48, Stockholm", rendered)
 
+    def test_weather_line_uses_color_codes(self) -> None:
+        card = EventCard(
+            source_id="demo",
+            title="Match",
+            starts_at=datetime(2026, 4, 10, 16, 30),
+            location=EventLocation(name="Hägerstensåsens BP"),
+            weather=WeatherForecast(
+                temperature_c=5.4,
+                precipitation_mm=0.4,
+                wind_mps=4.3,
+                symbol="växlande molnighet",
+            ),
+            participants=EventParticipantStatus(),
+        )
+
+        rendered = render_event_card(card)
+
+        self.assertIn("\033[36m5°C\033[0m", rendered)
+        self.assertIn("\033[2mväxlande molnighet\033[0m", rendered)
+        self.assertIn("\033[34m0.4 mm/h nederbörd\033[0m", rendered)
+
 
 if __name__ == "__main__":
     unittest.main()

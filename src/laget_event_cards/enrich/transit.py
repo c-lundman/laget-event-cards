@@ -10,7 +10,7 @@ import requests
 
 from laget_event_cards.enrich.cache import JsonCache
 from laget_event_cards.enrich.geocoding import Geocoder, swedenize
-from laget_event_cards.models import EventCard, TravelEstimate
+from laget_event_cards.models import EnrichmentSummary, EventCard, TravelEstimate
 
 
 RESROBOT_TRIP_URL = "https://api.resrobot.se/v2.1/trip"
@@ -28,18 +28,28 @@ def enrich_cards_with_transit_time(
     cache_path: Path = DEFAULT_TRANSIT_CACHE_PATH,
     now: datetime | None = None,
     ttl: timedelta = DEFAULT_TRANSIT_TTL,
+    summary: EnrichmentSummary | None = None,
 ) -> list[EventCard]:
     if not home_address or not api_key:
+        if summary is not None:
+            if not home_address:
+                summary.missing_home_address = True
+            if not api_key:
+                summary.missing_resrobot_api_key = True
         return cards
 
     geocoder = Geocoder(session=geocoding_session)
     home_result = geocoder.lookup(swedenize(home_address))
     if home_result is None:
+        if summary is not None:
+            summary.missing_home_address = True
         return cards
 
     home_lat = home_result.get("lat")
     home_lon = home_result.get("lon")
     if home_lat is None or home_lon is None:
+        if summary is not None:
+            summary.missing_home_address = True
         return cards
 
     cache = JsonCache(cache_path)
@@ -53,6 +63,8 @@ def enrich_cards_with_transit_time(
         lat = card.location.latitude
         lon = card.location.longitude
         if lat is None or lon is None:
+            if summary is not None:
+                summary.missing_coordinates += 1
             enriched.append(card)
             continue
 
@@ -79,6 +91,8 @@ def enrich_cards_with_transit_time(
             cache.set(cache_key, cache_entry(estimate_to_cache_payload(estimate), fetched_at=current_time))
 
         if estimate is None:
+            if summary is not None:
+                summary.transit_failures += 1
             enriched.append(card)
             continue
         enriched.append(replace(card, transit=estimate))

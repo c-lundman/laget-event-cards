@@ -7,6 +7,10 @@ RESET = "\033[0m"
 BOLD = "\033[1m"
 CYAN = "\033[36m"
 DIM = "\033[2m"
+BLUE = "\033[34m"
+GREEN = "\033[32m"
+YELLOW = "\033[33m"
+RED = "\033[31m"
 
 
 def render_event_cards(cards: list[EventCard]) -> str:
@@ -149,11 +153,11 @@ def format_weather(card: EventCard) -> str:
 
     parts: list[str] = []
     if weather.temperature_c is not None:
-        parts.append(f"{round(weather.temperature_c)}°C")
+        parts.append(style(f"{round(weather.temperature_c)}°C", weather_temperature_color(weather.temperature_c)))
     if weather.symbol:
-        parts.append(weather.symbol)
+        parts.append(style(weather.symbol, weather_symbol_color(weather.symbol)))
     if weather.precipitation_mm is not None and weather.precipitation_mm > 0:
-        parts.append(f"{weather.precipitation_mm:.1f} mm/h nederbörd")
+        parts.append(style(f"{weather.precipitation_mm:.1f} mm/h nederbörd", BLUE))
     if weather.wind_mps is not None:
         parts.append(f"vind {weather.wind_mps:.1f} m/s")
     return ", ".join(parts)
@@ -181,6 +185,29 @@ def format_transit(card: EventCard) -> str:
     if transit.transfers is not None:
         parts.append(f"{transit.transfers} byte" if transit.transfers == 1 else f"{transit.transfers} byten")
     return ", ".join(parts)
+
+
+def weather_temperature_color(value: float) -> str:
+    if value <= 0:
+        return BLUE
+    if value <= 10:
+        return CYAN
+    if value <= 20:
+        return GREEN
+    if value <= 25:
+        return YELLOW
+    return RED
+
+
+def weather_symbol_color(symbol: str) -> str:
+    lowered = symbol.casefold()
+    if "regn" in lowered or "snö" in lowered or "åska" in lowered:
+        return BLUE
+    if "klart" in lowered:
+        return YELLOW
+    if "moln" in lowered or "mulet" in lowered or "dimma" in lowered:
+        return DIM
+    return GREEN
 
 
 def format_address(value: str) -> str:

@@ -10,7 +10,8 @@ SRC = ROOT / "src"
 if str(SRC) not in sys.path:
     sys.path.insert(0, str(SRC))
 
-from laget_event_cards.cli import event_card_from_dict, filter_cards
+from laget_event_cards.cli import event_card_from_dict, filter_cards, render_enrichment_summary
+from laget_event_cards.models import EnrichmentSummary
 
 
 FIXTURES_DIR = Path(__file__).parent / "fixtures"
@@ -37,6 +38,21 @@ class CliFixtureTests(unittest.TestCase):
 
         self.assertEqual(len(filtered), 1)
         self.assertEqual(filtered[0].event_id, "29928693")
+
+    def test_render_enrichment_summary(self) -> None:
+        summary = EnrichmentSummary(
+            missing_home_address=True,
+            missing_resrobot_api_key=True,
+            geocode_failures=2,
+            weather_failures=1,
+        )
+
+        rendered = render_enrichment_summary(summary)
+
+        self.assertIn("Travel enrichment skipped: missing home address.", rendered)
+        self.assertIn("Transit enrichment skipped: missing ResRobot API key.", rendered)
+        self.assertIn("Geocoding unavailable for 2 eventer.", rendered)
+        self.assertIn("Weather unavailable for 1 eventer.", rendered)
 
 
 if __name__ == "__main__":
