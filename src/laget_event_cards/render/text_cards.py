@@ -192,8 +192,10 @@ def weather_temperature_color(value: float) -> str:
         return BLUE
     if value <= 10:
         return CYAN
-    if value <= 20:
+    if value <= 15:
         return GREEN
+    if value <= 20:
+        return YELLOW
     if value <= 25:
         return YELLOW
     return RED
