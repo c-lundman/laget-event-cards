@@ -169,7 +169,7 @@ def format_travel(card: EventCard) -> str:
         return ""
     parts: list[str] = []
     if travel.duration_minutes is not None:
-        parts.append(f"{travel.duration_minutes} min")
+        parts.append(style(f"{travel.duration_minutes} min", travel_duration_color(travel.duration_minutes)))
     if travel.distance_km is not None:
         parts.append(f"{travel.distance_km:.1f} km")
     return ", ".join(parts)
@@ -208,6 +208,16 @@ def weather_symbol_color(symbol: str) -> str:
     if "moln" in lowered or "mulet" in lowered or "dimma" in lowered:
         return DIM
     return GREEN
+
+
+def travel_duration_color(value: int) -> str:
+    if value <= 10:
+        return GREEN
+    if value <= 25:
+        return CYAN
+    if value <= 45:
+        return YELLOW
+    return RED
 
 
 def format_address(value: str) -> str:

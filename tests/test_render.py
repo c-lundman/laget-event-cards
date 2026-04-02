@@ -83,6 +83,25 @@ class RenderTests(unittest.TestCase):
         self.assertIn("\033[2mväxlande molnighet\033[0m", rendered)
         self.assertIn("\033[34m0.4 mm/h nederbörd\033[0m", rendered)
 
+    def test_driving_time_uses_color_codes(self) -> None:
+        card = EventCard(
+            source_id="demo",
+            title="Bortamatch",
+            starts_at=datetime(2026, 4, 11, 13, 30),
+            location=EventLocation(name="Hanvedens IP"),
+            travel=TravelEstimate(
+                mode="driving",
+                duration_minutes=33,
+                distance_km=30.1,
+                directions_url="https://www.google.com/maps/dir/?api=1&origin=a&destination=b&travelmode=driving",
+            ),
+            participants=EventParticipantStatus(),
+        )
+
+        rendered = render_event_card(card)
+
+        self.assertIn("\033[33m33 min\033[0m", rendered)
+
 
 if __name__ == "__main__":
     unittest.main()
