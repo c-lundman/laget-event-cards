@@ -96,7 +96,11 @@ def main() -> int:
     password = resolve_value(getattr(args, "password", None), os.environ.get("LAGET_PASSWORD"), config.password)
     output_dir = resolve_path(getattr(args, "output_dir", None), config.output_dir, Path(".local/debug"))
     state_path = resolve_path(args.state_path, config.state_path, DEFAULT_STATE_PATH)
-    home_address = resolve_value(getattr(args, "home_address", None), config.home_address)
+    home_address = resolve_value(
+        getattr(args, "home_address", None),
+        os.environ.get("LAGET_HOME_ADDRESS"),
+        config.home_address,
+    )
     session = LagetSession(state_path=state_path)
 
     if args.command == "init-config":

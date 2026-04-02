@@ -48,6 +48,12 @@ Credentials can still be provided via:
 - `LAGET_EMAIL` and `LAGET_PASSWORD`
 - the local config file
 
+Home address for travel time can be provided via:
+
+- `--home-address`
+- `LAGET_HOME_ADDRESS`
+- the local config file
+
 ## Commands
 
 - `laget-event-cards show`
