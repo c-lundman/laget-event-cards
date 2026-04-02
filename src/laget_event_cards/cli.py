@@ -374,6 +374,7 @@ def travel_from_dict(payload: dict | None) -> TravelEstimate | None:
         duration_minutes=payload.get("duration_minutes"),
         distance_km=payload.get("distance_km"),
         source=payload.get("source"),
+        directions_url=payload.get("directions_url"),
     )
 
 

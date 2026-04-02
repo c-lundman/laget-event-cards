@@ -4,6 +4,7 @@ from dataclasses import replace
 from math import ceil
 from typing import Any
 import requests
+from urllib.parse import quote_plus
 
 from laget_event_cards.enrich.geocoding import Geocoder, swedenize
 from laget_event_cards.models import EventCard, TravelEstimate
@@ -57,7 +58,19 @@ def enrich_cards_with_driving_time(
         if estimate is None:
             enriched.append(card)
             continue
-        enriched.append(replace(card, travel=estimate))
+        enriched.append(
+            replace(
+                card,
+                travel=replace(
+                    estimate,
+                    directions_url=build_google_directions_url(
+                        home_address=home_address,
+                        event_lat=lat,
+                        event_lon=lon,
+                    ),
+                ),
+            )
+        )
 
     return enriched
 
@@ -106,3 +119,14 @@ def to_float(value: Any) -> float | None:
         return float(value)
     except (TypeError, ValueError):
         return None
+
+
+def build_google_directions_url(*, home_address: str, event_lat: float, event_lon: float) -> str:
+    origin = quote_plus(home_address)
+    destination = f"{event_lat:.6f},{event_lon:.6f}"
+    return (
+        "https://www.google.com/maps/dir/?api=1"
+        f"&origin={origin}"
+        f"&destination={destination}"
+        "&travelmode=driving"
+    )

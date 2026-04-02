@@ -37,6 +37,7 @@ class TravelEstimate:
     duration_minutes: int | None = None
     distance_km: float | None = None
     source: str | None = None
+    directions_url: str | None = None
 
 
 @dataclass
@@ -102,6 +103,7 @@ class EventCard:
                     "duration_minutes": self.travel.duration_minutes,
                     "distance_km": self.travel.distance_km,
                     "source": self.travel.source,
+                    "directions_url": self.travel.directions_url,
                 }
                 if self.travel
                 else None
