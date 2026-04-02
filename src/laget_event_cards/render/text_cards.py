@@ -15,12 +15,6 @@ def render_event_card(card: EventCard) -> str:
     if time_line:
         lines.append(f"Tid: {time_line}")
 
-    if card.has_rsvp:
-        lines.append("Kallelse: Ja")
-    else:
-        lines.append("Kallelse: Nej")
-    if card.child_name:
-        lines.append(f"Barn: {card.child_name}")
     if card.gathering_at:
         lines.append(f"Samling: {card.gathering_at}")
     if card.deadline:
@@ -52,8 +46,9 @@ def render_event_card(card: EventCard) -> str:
 def render_participant_section(label: str, names: list[str]) -> list[str]:
     if not names:
         return [f"- {label}: 0"]
+    sorted_names = sorted(names, key=sort_name_key)
     rendered = [f"- {label}: {len(names)}"]
-    rendered.extend(f"  {name}" for name in names)
+    rendered.extend(f"  {name}" for name in sorted_names)
     return rendered
 
 
@@ -107,3 +102,7 @@ def normalize_swedish_months(value: str | None) -> str | None:
         normalized = normalized.replace(source, target)
         normalized = normalized.replace(source.capitalize(), target.capitalize())
     return normalized
+
+
+def sort_name_key(value: str) -> str:
+    return value.casefold()
