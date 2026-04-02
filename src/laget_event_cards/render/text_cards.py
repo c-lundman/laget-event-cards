@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import datetime, timedelta
 from laget_event_cards.models import EventCard
 
 RESET = "\033[0m"
@@ -11,6 +11,7 @@ BLUE = "\033[34m"
 GREEN = "\033[32m"
 YELLOW = "\033[33m"
 RED = "\033[31m"
+FORECAST_HORIZON = timedelta(days=10)
 
 
 def render_event_cards(cards: list[EventCard]) -> str:
@@ -35,6 +36,8 @@ def render_event_card(card: EventCard) -> str:
         lines.append(f"{style('Adress:', BOLD)} {format_address(card.location.address)}")
     if card.weather:
         lines.append(f"{style('Väder:', BOLD)} {format_weather(card)}")
+    elif should_show_weather_placeholder(card):
+        lines.append(f"{style('Väder:', BOLD)} {style('ännu ingen prognos', DIM)}")
     if card.travel:
         lines.append(f"{style('Bil:', BOLD)} {format_travel(card)}")
         if card.travel.directions_url:
@@ -161,6 +164,14 @@ def format_weather(card: EventCard) -> str:
     if weather.wind_mps is not None:
         parts.append(f"vind {weather.wind_mps:.1f} m/s")
     return ", ".join(parts)
+
+
+def should_show_weather_placeholder(card: EventCard) -> bool:
+    if card.weather is not None or card.starts_at is None:
+        return False
+    if card.location.latitude is None or card.location.longitude is None:
+        return False
+    return card.starts_at > datetime.now() + FORECAST_HORIZON
 
 
 def format_travel(card: EventCard) -> str:

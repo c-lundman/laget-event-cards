@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 import sys
 import unittest
@@ -101,6 +101,20 @@ class RenderTests(unittest.TestCase):
         rendered = render_event_card(card)
 
         self.assertIn("\033[33m33 min\033[0m", rendered)
+
+    def test_render_shows_no_forecast_placeholder_for_far_future_events(self) -> None:
+        card = EventCard(
+            source_id="demo",
+            title="Sen träning",
+            starts_at=datetime.now() + timedelta(days=12),
+            location=EventLocation(name="Hägerstensåsens BP", latitude=59.296519, longitude=17.975943),
+            participants=EventParticipantStatus(),
+        )
+
+        rendered = render_event_card(card)
+
+        self.assertIn("Väder:", rendered)
+        self.assertIn("ännu ingen prognos", rendered)
 
 
 if __name__ == "__main__":
