@@ -44,10 +44,37 @@ class ParseEventDetailsTests(unittest.TestCase):
         html = """
         <html>
           <body>
-            <a href="/Malarhojden-HagerstenFF-P2015Syd/Event/Month/2026/4/7?eventId=29903941">Träning</a>
-            <a href="/Malarhojden-HagerstenFF-P2015Syd/Event/Month/2026/4/7?eventId=29903941">Träning</a>
-            <a href="/Malarhojden-HagerstenFF-P2015Syd/Event/Month/2026/4/11?eventId=29884218">Västerhaninge IF Blå (B)</a>
-            <a href="/Malarhojden-HagerstenFF-P2015Syd/Event/Month">Kalenderöversikt</a>
+            <div id="js-module-datepicker" data-date="2026-04-02"></div>
+            <ul class="fullCalendar">
+              <li class="fullCalendar__day" data-day="7">
+                <ul class="fullCalendar__list">
+                  <li class="fullCalendar__item" id="js-event-7-29903941">
+                    <div class="fullCalendar__itemInner js-singleEvent-toggle" data-src="/Malarhojden-HagerstenFF-P2015Syd/Event/Single?eventId=29903941">
+                      <span class="fullCalendar__time">17:00</span>
+                      <p class="fullCalendar__text"><i class="fullCalendar__icon--green icon-calendar-empty"></i>Träning</p>
+                    </div>
+                    <span class="fullCalendar__time float--left"><i class="icon-long-arrow-down"></i><br>18:10</span>
+                  </li>
+                  <li class="fullCalendar__item" id="js-event-7-29903941">
+                    <div class="fullCalendar__itemInner js-singleEvent-toggle" data-src="/Malarhojden-HagerstenFF-P2015Syd/Event/Single?eventId=29903941">
+                      <span class="fullCalendar__time">17:00</span>
+                      <p class="fullCalendar__text">Träning</p>
+                    </div>
+                  </li>
+                </ul>
+              </li>
+              <li class="fullCalendar__day" data-day="11">
+                <ul class="fullCalendar__list">
+                  <li class="fullCalendar__item" id="js-event-11-29884218">
+                    <div class="fullCalendar__itemInner js-singleEvent-toggle" data-src="/Malarhojden-HagerstenFF-P2015Syd/Event/Single?eventId=29884218">
+                      <span class="fullCalendar__time">13:30</span>
+                      <p class="fullCalendar__text">Västerhaninge IF Blå (B)</p>
+                    </div>
+                    <span class="fullCalendar__time float--left"><i class="icon-long-arrow-down"></i><br>15:00</span>
+                  </li>
+                </ul>
+              </li>
+            </ul>
           </body>
         </html>
         """
@@ -61,7 +88,8 @@ class ParseEventDetailsTests(unittest.TestCase):
         self.assertEqual(len(cards), 2)
         self.assertEqual(cards[0].event_id, "29903941")
         self.assertEqual(cards[0].title, "Träning")
-        self.assertEqual(cards[0].starts_at.isoformat(), "2026-04-07T00:00:00")
+        self.assertEqual(cards[0].starts_at.isoformat(), "2026-04-07T17:00:00")
+        self.assertEqual(cards[0].ends_at.isoformat(), "2026-04-07T18:10:00")
         self.assertEqual(cards[1].event_id, "29884218")
         self.assertEqual(cards[1].source_url, "https://www.laget.se/Malarhojden-HagerstenFF-P2015Syd/Event/Month/2026/4/11?eventId=29884218")
 

@@ -141,6 +141,49 @@ def parse_calendar_month_events(html: str, site_name: str, site_url: str) -> lis
     soup = BeautifulSoup(html, "html.parser")
     cards: list[EventCard] = []
     seen_event_ids: set[str] = set()
+    page_year, page_month = parse_calendar_page_year_month(soup)
+
+    for day_node in soup.select("li.fullCalendar__day[data-day]"):
+        day_value = day_node.get("data-day")
+        if not day_value or not day_value.isdigit() or page_year is None or page_month is None:
+            continue
+        day = int(day_value)
+
+        for item in day_node.select("li.fullCalendar__item"):
+            toggle = item.select_one(".js-singleEvent-toggle")
+            if toggle is None:
+                continue
+
+            data_src = toggle.get("data-src") or ""
+            event_id = extract_event_id(data_src)
+            if not event_id or event_id in seen_event_ids:
+                continue
+
+            title = text_or_none(toggle.select_one("p.fullCalendar__text"))
+            if not title:
+                continue
+
+            time_nodes = item.select(".fullCalendar__time")
+            start_time = extract_time_from_text(time_nodes[0].get_text(" ", strip=True)) if len(time_nodes) >= 1 else None
+            end_time = extract_time_from_text(time_nodes[1].get_text(" ", strip=True)) if len(time_nodes) >= 2 else None
+            base_date = datetime(page_year, page_month, day)
+            starts_at = combine_date_time(base_date, start_time) or base_date
+            ends_at = combine_date_time(base_date, end_time) if end_time else None
+            source_url = f"{site_url.rstrip('/')}/Event/Month/{page_year}/{page_month}/{day}?eventId={event_id}"
+
+            seen_event_ids.add(event_id)
+            cards.append(
+                EventCard(
+                    source_id=f"{site_name}:{event_id}",
+                    event_id=event_id,
+                    site_name=site_name,
+                    title=title,
+                    team_name=site_name,
+                    starts_at=starts_at,
+                    ends_at=ends_at,
+                    source_url=source_url,
+                )
+            )
 
     for link in soup.find_all("a", href=True):
         href = link["href"]
@@ -175,6 +218,23 @@ def parse_calendar_month_events(html: str, site_name: str, site_url: str) -> lis
         )
 
     return cards
+
+
+def parse_calendar_page_year_month(soup: BeautifulSoup) -> tuple[int | None, int | None]:
+    datepicker = soup.select_one("#js-module-datepicker")
+    page_date = datepicker.get("data-date") if datepicker is not None else None
+    if page_date:
+        match = re.match(r"(\d{4})-(\d{1,2})-\d{1,2}", page_date)
+        if match:
+            return int(match.group(1)), int(match.group(2))
+
+    title = text_or_none(soup.find("title"))
+    if title:
+        match = re.match(r"(\d{4})-(\d{1,2})-\d{1,2}", title)
+        if match:
+            return int(match.group(1)), int(match.group(2))
+
+    return None, None
 
 
 def parse_site_event_page_details(
