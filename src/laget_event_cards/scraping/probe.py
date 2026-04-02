@@ -5,6 +5,7 @@ from pathlib import Path
 from urllib.parse import urljoin
 from laget_event_cards.scraping.parsing import (
     extract_event_id,
+    parse_calendar_month_events,
     parse_event_details,
     parse_invitation_links,
     parse_site_event_page_details,
@@ -88,7 +89,29 @@ def inspect_combined_events(
         site_output_dir.mkdir(parents=True, exist_ok=True)
         (site_output_dir / "page.html").write_text(html, encoding="utf-8")
 
-        upcoming_cards = [card.to_dict() for card in parse_site_upcoming_events(html, site_name=entry["label"], site_url=entry["url"])]
+        upcoming_cards = []
+        calendar_months_dir = site_output_dir / "calendar_months"
+        calendar_months_dir.mkdir(parents=True, exist_ok=True)
+        seen_event_ids: set[str] = set()
+
+        for index, month_url in enumerate(calendar_month_urls(entry["url"]), start=1):
+            month_response = session.get(month_url)
+            month_response.raise_for_status()
+            month_html = month_response.text
+            if save_html:
+                (calendar_months_dir / f"{index:02d}.html").write_text(month_html, encoding="utf-8")
+
+            for parsed_card in parse_calendar_month_events(month_html, site_name=entry["label"], site_url=entry["url"]):
+                if not parsed_card.event_id or parsed_card.event_id in seen_event_ids:
+                    continue
+                seen_event_ids.add(parsed_card.event_id)
+                upcoming_cards.append(parsed_card.to_dict())
+
+        if not upcoming_cards:
+            upcoming_cards = [
+                card.to_dict() for card in parse_site_upcoming_events(html, site_name=entry["label"], site_url=entry["url"])
+            ]
+
         save_json(site_output_dir / "upcoming.json", upcoming_cards)
 
         for card in upcoming_cards:
@@ -230,6 +253,22 @@ def build_site_url(site: str) -> str:
     if site.startswith("http://") or site.startswith("https://"):
         return site
     return urljoin(BASE_URL + "/", site)
+
+
+def calendar_month_urls(site_url: str, months_ahead: int = 6) -> list[str]:
+    site_url = site_url.rstrip("/")
+    base_url = f"{site_url}/Event/Month"
+    year = datetime.now().year
+    month = datetime.now().month
+    urls: list[str] = []
+
+    for offset in range(months_ahead + 1):
+        month_index = (month - 1) + offset
+        target_year = year + (month_index // 12)
+        target_month = (month_index % 12) + 1
+        urls.append(f"{base_url}/{target_year}/{target_month}/1")
+
+    return urls
 
 
 def merge_event_dicts(base: dict, overlay: dict) -> dict:

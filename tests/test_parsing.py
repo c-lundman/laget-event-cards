@@ -9,7 +9,7 @@ SRC = ROOT / "src"
 if str(SRC) not in sys.path:
     sys.path.insert(0, str(SRC))
 
-from laget_event_cards.scraping.parsing import parse_event_details
+from laget_event_cards.scraping.parsing import parse_calendar_month_events, parse_event_details
 
 
 FIXTURES_DIR = Path(__file__).parent / "fixtures"
@@ -39,6 +39,31 @@ class ParseEventDetailsTests(unittest.TestCase):
         self.assertEqual(len(card.participants.accepted), 13)
         self.assertEqual(card.participants.declined, [])
         self.assertEqual(card.participants.unanswered, [])
+
+    def test_calendar_month_events_parse_unique_event_links(self) -> None:
+        html = """
+        <html>
+          <body>
+            <a href="/Malarhojden-HagerstenFF-P2015Syd/Event/Month/2026/4/7?eventId=29903941">Träning</a>
+            <a href="/Malarhojden-HagerstenFF-P2015Syd/Event/Month/2026/4/7?eventId=29903941">Träning</a>
+            <a href="/Malarhojden-HagerstenFF-P2015Syd/Event/Month/2026/4/11?eventId=29884218">Västerhaninge IF Blå (B)</a>
+            <a href="/Malarhojden-HagerstenFF-P2015Syd/Event/Month">Kalenderöversikt</a>
+          </body>
+        </html>
+        """
+
+        cards = parse_calendar_month_events(
+            html,
+            site_name="Mälarhöjden-Hägersten FF P2015 Syd",
+            site_url="https://www.laget.se/Malarhojden-HagerstenFF-P2015Syd",
+        )
+
+        self.assertEqual(len(cards), 2)
+        self.assertEqual(cards[0].event_id, "29903941")
+        self.assertEqual(cards[0].title, "Träning")
+        self.assertEqual(cards[0].starts_at.isoformat(), "2026-04-07T00:00:00")
+        self.assertEqual(cards[1].event_id, "29884218")
+        self.assertEqual(cards[1].source_url, "https://www.laget.se/Malarhojden-HagerstenFF-P2015Syd/Event/Month/2026/4/11?eventId=29884218")
 
 
 if __name__ == "__main__":

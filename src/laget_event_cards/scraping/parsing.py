@@ -137,6 +137,46 @@ def parse_site_upcoming_events(html: str, site_name: str, site_url: str) -> list
     return cards
 
 
+def parse_calendar_month_events(html: str, site_name: str, site_url: str) -> list[EventCard]:
+    soup = BeautifulSoup(html, "html.parser")
+    cards: list[EventCard] = []
+    seen_event_ids: set[str] = set()
+
+    for link in soup.find_all("a", href=True):
+        href = link["href"]
+        event_id = extract_event_id(href)
+        if not event_id or event_id in seen_event_ids:
+            continue
+        if "/Event/Month/" not in href:
+            continue
+
+        absolute_url = urljoin(site_url, href)
+        path_match = re.search(r"/Event/Month/(\d{4})/(\d{1,2})/(\d{1,2})", href)
+        starts_at = None
+        if path_match:
+            year, month, day = map(int, path_match.groups())
+            starts_at = datetime(year, month, day)
+
+        title = text_or_none(link)
+        if not title:
+            continue
+
+        seen_event_ids.add(event_id)
+        cards.append(
+            EventCard(
+                source_id=f"{site_name}:{event_id}",
+                event_id=event_id,
+                site_name=site_name,
+                title=title,
+                team_name=site_name,
+                starts_at=starts_at,
+                source_url=absolute_url,
+            )
+        )
+
+    return cards
+
+
 def parse_site_event_page_details(
     html: str,
     *,
