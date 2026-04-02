@@ -33,6 +33,8 @@ def render_event_card(card: EventCard) -> str:
         lines.append(f"{style('Väder:', BOLD)} {format_weather(card)}")
     if card.travel:
         lines.append(f"{style('Bil:', BOLD)} {format_travel(card)}")
+        if card.travel.directions_url:
+            lines.append(f"{style('Väg:', BOLD)} {card.travel.directions_url}")
 
     if card.description:
         lines.append("")
@@ -45,10 +47,6 @@ def render_event_card(card: EventCard) -> str:
         lines.extend(render_participant_section("Kommer", card.participants.accepted))
         lines.extend(render_participant_section("Kommer inte", card.participants.declined))
         lines.extend(render_participant_section("Ej svarat", card.participants.unanswered))
-
-    if card.travel and card.travel.directions_url:
-        lines.append("")
-        lines.append(f"{style('Väg:', BOLD)} {card.travel.directions_url}")
 
     return "\n".join(lines)
 
