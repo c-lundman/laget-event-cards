@@ -1,0 +1,202 @@
+[
+  {
+    "source_id": "29903941",
+    "event_id": "29903941",
+    "site_name": "P2015 Syd Mälarhöjden-Hägersten FF",
+    "title": "Träning",
+    "team_name": "P2015 Syd Mälarhöjden-Hägersten FF",
+    "child_name": null,
+    "starts_at": "2026-04-07T17:00:00",
+    "ends_at": "2026-04-07T18:10:00",
+    "gathering_at": null,
+    "date_label": null,
+    "time_label": "7 apr, 17:00",
+    "location": {
+      "name": "Hägerstensåsens BP parkering",
+      "address": null,
+      "latitude": null,
+      "longitude": null
+    },
+    "description": "Fotbollsskor och benskydd är krav. Fylld vattenflaska. Sportkläder. Föreningen ser gärna att man klär sig i MHFF eller om man redan har HSK kläder. Annars så mycket svart som möjligt. Kläder efter väder.",
+    "deadline": null,
+    "weather": null,
+    "travel": null,
+    "map_url": null,
+    "source_url": "https://www.laget.se/Malarhojden-HagerstenFF-P2015Syd/Event/Month/2026/4/7?eventId=29903941",
+    "has_rsvp": false,
+    "participants": {
+      "called": [],
+      "accepted": [],
+      "declined": [],
+      "unanswered": []
+    },
+    "raw_fields": {}
+  },
+  {
+    "source_id": "29903984",
+    "event_id": "29903984",
+    "site_name": "P2015 Syd Mälarhöjden-Hägersten FF",
+    "title": "Träning",
+    "team_name": "P2015 Syd Mälarhöjden-Hägersten FF",
+    "child_name": null,
+    "starts_at": "2026-04-08T18:00:00",
+    "ends_at": "2026-04-08T19:10:00",
+    "gathering_at": null,
+    "date_label": null,
+    "time_label": "8 apr, 18:00",
+    "location": {
+      "name": "Hägerstensåsens BP",
+      "address": null,
+      "latitude": null,
+      "longitude": null
+    },
+    "description": "Fotbollsskor och benskydd är krav. Fylld vattenflaska. Sportkläder. Föreningen ser gärna att man klär sig i MHFF eller om man redan har HSK kläder. Annars så mycket svart som möjligt. Kläder efter väder.",
+    "deadline": null,
+    "weather": null,
+    "travel": null,
+    "map_url": null,
+    "source_url": "https://www.laget.se/Malarhojden-HagerstenFF-P2015Syd/Event/Month/2026/4/8?eventId=29903984",
+    "has_rsvp": false,
+    "participants": {
+      "called": [],
+      "accepted": [],
+      "declined": [],
+      "unanswered": []
+    },
+    "raw_fields": {}
+  },
+  {
+    "source_id": "29928693:2797650:Malarhojden-HagerstenFF-P2015Syd",
+    "event_id": "29928693",
+    "site_name": "P2015 Syd Mälarhöjden-Hägersten FF",
+    "title": "MHFF Pojkar 2015 - Nord, Väst, Öst och Syd!",
+    "team_name": "P2015 Syd Mälarhöjden-Hägersten FF",
+    "child_name": "Alfred Jackson Lundman",
+    "starts_at": "2026-04-10T16:30:00",
+    "ends_at": "2026-04-10T18:00:00",
+    "gathering_at": "2026-04-10T16:00:00",
+    "date_label": "10 april",
+    "time_label": "16:30-18:00",
+    "location": {
+      "name": "Hägerstensåsens BP",
+      "address": "Personnevägen 75, 129 35, Hägersten",
+      "latitude": 59.296519,
+      "longitude": 17.9759432
+    },
+    "description": "Gemensam aktivitet med Nord, Öst och Väst. Vi mixar lag från alla grupperna och spelar en mindre matchkamp. Fotbollsskor och benskydd är krav. Fylld vattenflaska. Sportkläder. Föreningen ser gärna att man klär sig i MHFF eller om man redan har HSK kläder. Annars så mycket svart som möjligt. Kläder efter väder.",
+    "deadline": "2026-04-08T20:30:00",
+    "weather": null,
+    "travel": null,
+    "map_url": "https://www.google.com/maps/search/?api=1&query=59.296519%2c17.9759432",
+    "source_url": "https://www.laget.se/Common/Rsvp/ModalContent?pk=29928693&childId=2797650&site=Malarhojden-HagerstenFF-P2015Syd",
+    "has_rsvp": true,
+    "participants": {
+      "called": [
+        "Leo Ulfstrand",
+        "Alfred Jackson Lundman",
+        "Benjamin Liffen Rappe",
+        "Ludwig Kordelius",
+        "Arvid Sunnewald",
+        "Harry Vent",
+        "Bill Olsén",
+        "Jakob Olli",
+        "Atlas Nionzima Stenroos",
+        "Korneliusz Wiercinski",
+        "Ted Olofsson",
+        "David Yuldashev",
+        "Shady Aldeyab"
+      ],
+      "accepted": [
+        "Leo Ulfstrand",
+        "Alfred Jackson Lundman",
+        "Benjamin Liffen Rappe",
+        "Ludwig Kordelius",
+        "Arvid Sunnewald",
+        "Harry Vent",
+        "Bill Olsén",
+        "Jakob Olli",
+        "Atlas Nionzima Stenroos",
+        "Korneliusz Wiercinski",
+        "Ted Olofsson",
+        "David Yuldashev",
+        "Shady Aldeyab"
+      ],
+      "declined": [],
+      "unanswered": []
+    },
+    "raw_fields": {
+      "Datum": "10 april",
+      "Tid": "16:30-18:00",
+      "Plats": "Hägerstensåsens BP",
+      "Anmälningsstopp": "8 apr, 20:30",
+      "Samling": "10 apr, 16:00"
+    },
+    "source_label": "MHFF Pojkar 2015 - Nord, Väst, Öst och Syd! Mälarhöjden-Hägersten FF P2015 Syd 10 apr, 16:30 Alfred Jackson Lundman"
+  },
+  {
+    "source_id": "29884218",
+    "event_id": "29884218",
+    "site_name": "P2015 Syd Mälarhöjden-Hägersten FF",
+    "title": "Västerhaninge IF Blå (B)",
+    "team_name": "P2015 Syd Mälarhöjden-Hägersten FF",
+    "child_name": null,
+    "starts_at": "2026-04-11T13:30:00",
+    "ends_at": "2026-04-11T15:00:00",
+    "gathering_at": null,
+    "date_label": null,
+    "time_label": "11 apr, 13:30",
+    "location": {
+      "name": "Hanvedens IP",
+      "address": null,
+      "latitude": null,
+      "longitude": null
+    },
+    "description": "Fotbollsskor, benskydd och vattenflaska. Kläder efter väder. Svarta byxor och gula strumpor om möjligt. Matchtröjor finns på plats.",
+    "deadline": null,
+    "weather": null,
+    "travel": null,
+    "map_url": null,
+    "source_url": "https://www.laget.se/Malarhojden-HagerstenFF-P2015Syd/Event/Month/2026/4/11?eventId=29884218",
+    "has_rsvp": false,
+    "participants": {
+      "called": [],
+      "accepted": [],
+      "declined": [],
+      "unanswered": []
+    },
+    "raw_fields": {}
+  },
+  {
+    "source_id": "29940533",
+    "event_id": "29940533",
+    "site_name": "P2015 Syd Mälarhöjden-Hägersten FF",
+    "title": "Träningsmatch motståndare TBD",
+    "team_name": "P2015 Syd Mälarhöjden-Hägersten FF",
+    "child_name": null,
+    "starts_at": "2026-04-12T15:00:00",
+    "ends_at": "2026-04-12T17:00:00",
+    "gathering_at": null,
+    "date_label": null,
+    "time_label": "12 apr, 15:00",
+    "location": {
+      "name": "Hägerstensåsens BP",
+      "address": null,
+      "latitude": null,
+      "longitude": null
+    },
+    "description": "Fotbollsskor, benskydd (krav) och vattenflaska. MHFF eller HSK kläder och har man inte det tillgängligt svarta kläder så långt det går. Matchtröja finns på plats.",
+    "deadline": null,
+    "weather": null,
+    "travel": null,
+    "map_url": null,
+    "source_url": "https://www.laget.se/Malarhojden-HagerstenFF-P2015Syd/Event/Month/2026/4/12?eventId=29940533",
+    "has_rsvp": false,
+    "participants": {
+      "called": [],
+      "accepted": [],
+      "declined": [],
+      "unanswered": []
+    },
+    "raw_fields": {}
+  }
+]

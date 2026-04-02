@@ -10,6 +10,13 @@ source .venv/bin/activate
 pip install -e .
 ```
 
+## Tests
+
+```bash
+source .venv/bin/activate
+python -m unittest discover -s tests -v
+```
+
 ## First run
 
 Create a local config file:

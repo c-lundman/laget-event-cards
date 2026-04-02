@@ -1,0 +1,43 @@
+from __future__ import annotations
+
+import json
+from pathlib import Path
+import sys
+import unittest
+
+ROOT = Path(__file__).resolve().parents[1]
+SRC = ROOT / "src"
+if str(SRC) not in sys.path:
+    sys.path.insert(0, str(SRC))
+
+from laget_event_cards.cli import event_card_from_dict, filter_cards
+
+
+FIXTURES_DIR = Path(__file__).parent / "fixtures"
+
+
+class CliFixtureTests(unittest.TestCase):
+    def test_combined_fixture_round_trips_into_event_cards(self) -> None:
+        payload = json.loads((FIXTURES_DIR / "combined_event_cards.json").read_text(encoding="utf-8"))
+
+        cards = [event_card_from_dict(item) for item in payload]
+
+        self.assertEqual(len(cards), 5)
+        self.assertEqual(cards[0].title, "Träning")
+        self.assertEqual(cards[0].starts_at.isoformat(), "2026-04-07T17:00:00")
+        self.assertEqual(cards[2].child_name, "Alfred Jackson Lundman")
+        self.assertTrue(cards[2].has_rsvp)
+        self.assertAlmostEqual(cards[2].location.latitude or 0.0, 59.296519)
+
+    def test_show_default_filters_to_rsvp_cards(self) -> None:
+        payload = json.loads((FIXTURES_DIR / "combined_event_cards.json").read_text(encoding="utf-8"))
+        cards = [event_card_from_dict(item) for item in payload]
+
+        filtered = filter_cards(cards, all_events=False)
+
+        self.assertEqual(len(filtered), 1)
+        self.assertEqual(filtered[0].event_id, "29928693")
+
+
+if __name__ == "__main__":
+    unittest.main()
