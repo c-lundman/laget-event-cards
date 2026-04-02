@@ -46,10 +46,8 @@ def render_event_card(card: EventCard) -> str:
         lines.extend(render_participant_section("Kommer inte", card.participants.declined))
         lines.extend(render_participant_section("Ej svarat", card.participants.unanswered))
 
-    if card.map_url:
-        lines.append("")
-        lines.append(f"{style('Karta:', BOLD)} {card.map_url}")
     if card.travel and card.travel.directions_url:
+        lines.append("")
         lines.append(f"{style('Väg:', BOLD)} {card.travel.directions_url}")
 
     return "\n".join(lines)
