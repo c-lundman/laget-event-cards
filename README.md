@@ -79,16 +79,16 @@ ResRobot API key for public transport can be provided via:
   Renders upcoming event cards in the terminal.
 
 - `laget-event-cards show --weather`
-  Adds SMHI forecast data for events where the scraper can resolve coordinates, using a local cache per event location. Weather cache entries refresh after 6 hours.
+  Adds SMHI forecast data for events where the scraper can resolve coordinates, using a local cache per event location. Weather cache entries refresh after 3 hours.
 
 - `laget-event-cards show --geocode`
   Resolves missing coordinates from place or address names using Nominatim and a local cache.
 
 - `laget-event-cards show --travel`
-  Adds driving time from your configured home address using OSRM and a local cache.
+  Adds driving time from your configured home address using OSRM and a local cache. Driving cache entries refresh after 24 hours.
 
 - `laget-event-cards show --transit`
-  Adds public transport time from your configured home address using Trafiklab ResRobot and a local cache. Requires a ResRobot API key.
+  Adds public transport time from your configured home address using Trafiklab ResRobot and a local cache. Transit cache entries refresh after 12 hours. Requires a ResRobot API key.
 
 - `laget-event-cards show --save-html`
   Also saves fetched HTML and merged JSON under `.local/debug`.

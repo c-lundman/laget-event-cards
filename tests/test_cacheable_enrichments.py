@@ -10,8 +10,20 @@ SRC = ROOT / "src"
 if str(SRC) not in sys.path:
     sys.path.insert(0, str(SRC))
 
-from laget_event_cards.enrich.travel import driving_cache_key, estimate_from_cache_payload as driving_from_cache, estimate_to_cache_payload as driving_to_cache
-from laget_event_cards.enrich.transit import estimate_from_cache_payload as transit_from_cache, estimate_to_cache_payload as transit_to_cache, transit_cache_key
+from laget_event_cards.enrich.travel import (
+    DEFAULT_TRAVEL_TTL,
+    cache_entry as driving_cache_entry,
+    driving_cache_key,
+    estimate_from_cache_payload as driving_from_cache,
+    estimate_to_cache_payload as driving_to_cache,
+)
+from laget_event_cards.enrich.transit import (
+    DEFAULT_TRANSIT_TTL,
+    cache_entry as transit_cache_entry,
+    estimate_from_cache_payload as transit_from_cache,
+    estimate_to_cache_payload as transit_to_cache,
+    transit_cache_key,
+)
 from laget_event_cards.enrich.weather import (
     DEFAULT_WEATHER_TTL,
     extract_fresh_weather_payload,
@@ -41,7 +53,7 @@ class CacheableEnrichmentTests(unittest.TestCase):
         self.assertIsNone(
             extract_fresh_weather_payload(
                 entry,
-                now=fetched_at + timedelta(hours=7),
+                now=fetched_at + timedelta(hours=4),
                 ttl=DEFAULT_WEATHER_TTL,
             )
         )
@@ -49,9 +61,17 @@ class CacheableEnrichmentTests(unittest.TestCase):
     def test_driving_cache_round_trip(self) -> None:
         estimate = TravelEstimate(mode="driving", duration_minutes=33, distance_km=30.1, source="OSRM")
         payload = driving_to_cache(estimate)
-        restored = driving_from_cache(payload)
+        entry = driving_cache_entry(payload, fetched_at=datetime(2026, 4, 2, 12, 0, tzinfo=UTC))
+        restored = driving_from_cache(entry, now=datetime(2026, 4, 2, 13, 0, tzinfo=UTC), ttl=DEFAULT_TRAVEL_TTL)
         self.assertEqual(restored.duration_minutes, 33)
         self.assertEqual(restored.distance_km, 30.1)
+        self.assertIsNone(
+            driving_from_cache(
+                entry,
+                now=datetime(2026, 4, 3, 13, 0, tzinfo=UTC),
+                ttl=DEFAULT_TRAVEL_TTL,
+            )
+        )
         self.assertEqual(
             driving_cache_key(home_lat=59.3, home_lon=18.0, event_lat=59.1, event_lon=18.1),
             "59.3000,18.0000->59.1000,18.1000",
@@ -66,10 +86,18 @@ class CacheableEnrichmentTests(unittest.TestCase):
             directions_url="https://example.test",
         )
         payload = transit_to_cache(estimate)
-        restored = transit_from_cache(payload)
+        entry = transit_cache_entry(payload, fetched_at=datetime(2026, 4, 2, 12, 0, tzinfo=UTC))
+        restored = transit_from_cache(entry, now=datetime(2026, 4, 2, 13, 0, tzinfo=UTC), ttl=DEFAULT_TRANSIT_TTL)
         self.assertEqual(restored.duration_minutes, 47)
         self.assertEqual(restored.transfers, 1)
         self.assertEqual(restored.directions_url, "https://example.test")
+        self.assertIsNone(
+            transit_from_cache(
+                entry,
+                now=datetime(2026, 4, 3, 1, 0, tzinfo=UTC),
+                ttl=DEFAULT_TRANSIT_TTL,
+            )
+        )
         self.assertEqual(
             transit_cache_key(
                 home_lat=59.3,

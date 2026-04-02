@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import replace
+from datetime import UTC, datetime, timedelta
 from math import ceil
 from pathlib import Path
 from typing import Any
@@ -14,6 +15,7 @@ from laget_event_cards.models import EventCard, TravelEstimate
 
 OSRM_ROUTE_URL_TEMPLATE = "https://router.project-osrm.org/route/v1/driving/{coordinates}"
 DEFAULT_TRAVEL_CACHE_PATH = Path(".local/state/driving-cache.json")
+DEFAULT_TRAVEL_TTL = timedelta(hours=24)
 
 
 def enrich_cards_with_driving_time(
@@ -23,6 +25,8 @@ def enrich_cards_with_driving_time(
     *,
     home_address: str | None,
     cache_path: Path = DEFAULT_TRAVEL_CACHE_PATH,
+    now: datetime | None = None,
+    ttl: timedelta = DEFAULT_TRAVEL_TTL,
 ) -> list[EventCard]:
     if not home_address:
         return cards
@@ -39,6 +43,7 @@ def enrich_cards_with_driving_time(
 
     cache = JsonCache(cache_path)
     enriched: list[EventCard] = []
+    current_time = ensure_utc(now or datetime.now(UTC))
 
     for card in cards:
         lat = card.location.latitude
@@ -54,8 +59,8 @@ def enrich_cards_with_driving_time(
             event_lon=lon,
         )
         cached_payload = cache.get(cache_key)
-        estimate = estimate_from_cache_payload(cached_payload)
-        if estimate is None and cached_payload is None:
+        estimate = estimate_from_cache_payload(cached_payload, now=current_time, ttl=ttl)
+        if estimate is None and not is_cache_entry_fresh(cached_payload, now=current_time, ttl=ttl):
             estimate = fetch_driving_estimate(
                 routing_session,
                 home_lat=home_lat,
@@ -63,7 +68,7 @@ def enrich_cards_with_driving_time(
                 event_lat=lat,
                 event_lon=lon,
             )
-            cache.set(cache_key, estimate_to_cache_payload(estimate))
+            cache.set(cache_key, cache_entry(estimate_to_cache_payload(estimate), fetched_at=current_time))
 
         if estimate is None:
             enriched.append(card)
@@ -162,7 +167,15 @@ def estimate_to_cache_payload(estimate: TravelEstimate | None) -> dict[str, Any]
     }
 
 
-def estimate_from_cache_payload(payload: dict[str, Any] | None) -> TravelEstimate | None:
+def estimate_from_cache_payload(
+    payload: dict[str, Any] | None,
+    *,
+    now: datetime,
+    ttl: timedelta,
+) -> TravelEstimate | None:
+    if not is_cache_entry_fresh(payload, now=now, ttl=ttl):
+        return None
+    payload = payload.get("payload")
     if not payload:
         return None
     return TravelEstimate(
@@ -172,3 +185,31 @@ def estimate_from_cache_payload(payload: dict[str, Any] | None) -> TravelEstimat
         transfers=payload.get("transfers"),
         source=payload.get("source"),
     )
+
+
+def cache_entry(payload: dict[str, Any] | None, *, fetched_at: datetime) -> dict[str, Any]:
+    return {
+        "fetched_at": ensure_utc(fetched_at).isoformat(),
+        "payload": payload,
+    }
+
+
+def is_cache_entry_fresh(payload: dict[str, Any] | None, *, now: datetime, ttl: timedelta) -> bool:
+    if not payload:
+        return False
+    fetched_at = parse_cache_datetime(payload.get("fetched_at"))
+    if fetched_at is None:
+        return False
+    return ensure_utc(now) - fetched_at <= ttl
+
+
+def parse_cache_datetime(value: str | None) -> datetime | None:
+    if not value:
+        return None
+    return datetime.fromisoformat(value)
+
+
+def ensure_utc(value: datetime) -> datetime:
+    if value.tzinfo is None:
+        return value.replace(tzinfo=UTC)
+    return value.astimezone(UTC)

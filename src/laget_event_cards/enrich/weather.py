@@ -15,7 +15,7 @@ SMHI_FORECAST_URL_TEMPLATE = (
     "geotype/point/lon/{lon}/lat/{lat}/data.json"
 )
 DEFAULT_WEATHER_CACHE_PATH = Path(".local/state/weather-cache.json")
-DEFAULT_WEATHER_TTL = timedelta(hours=6)
+DEFAULT_WEATHER_TTL = timedelta(hours=3)
 
 WEATHER_SYMBOLS = {
     1: "klart",
