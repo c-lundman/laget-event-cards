@@ -2,12 +2,6 @@
 
 Proof-of-concept Python CLI for scraping `laget.se` event and attendance data.
 
-## Current status
-
-The current implementation is a scraper probe, not a polished end-user CLI. Its job is to answer one question:
-
-Can we reliably log in and extract the event data we need?
-
 ## Setup
 
 ```bash
@@ -18,36 +12,37 @@ pip install -e .
 
 ## First run
 
-Login with credentials from environment variables:
+Create a local config file:
 
 ```bash
-export LAGET_EMAIL="you@example.com"
-export LAGET_PASSWORD="your_password"
-laget-event-cards inspect-home
+laget-event-cards init-config
 ```
 
-This will:
-
-- log in to `laget.se`
-- save session cookies to `.local/state/session-cookies.json`
-- inspect the logged-in home page for invitation links
-- print extracted event summaries as JSON
-
-## Fetching event details
-
-After the first run, fetch detail pages for candidate events:
+Then show upcoming cards:
 
 ```bash
-laget-event-cards inspect-events
+laget-event-cards show
 ```
 
-To save raw HTML snapshots for debugging:
+Credentials can still be provided via:
 
-```bash
-laget-event-cards inspect-events --save-html
-```
+- `--email` and `--password`
+- `LAGET_EMAIL` and `LAGET_PASSWORD`
+- the local config file
 
-## Notes
+## Commands
 
-- Credentials can be passed with `--email` and `--password`, set via `LAGET_EMAIL` and `LAGET_PASSWORD`, or entered interactively.
-- This project currently targets investigation and proof-of-concept scraping only.
+- `laget-event-cards show`
+  Renders upcoming event cards in the terminal.
+
+- `laget-event-cards show --save-html`
+  Also saves fetched HTML and merged JSON under `.local/debug`.
+
+- `laget-event-cards init-config`
+  Creates or updates the local config file.
+
+- `laget-event-cards inspect-home`
+- `laget-event-cards inspect-events`
+- `laget-event-cards inspect-pages`
+- `laget-event-cards inspect-site --site ...`
+  Debug-oriented inspection commands kept for scraping work.

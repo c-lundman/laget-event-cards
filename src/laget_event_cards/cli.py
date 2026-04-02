@@ -1,9 +1,11 @@
 from __future__ import annotations
 
 import argparse
+import getpass
 import json
 import os
 from pathlib import Path
+from laget_event_cards.config import DEFAULT_CONFIG_PATH, AppConfig, load_config, write_config
 from laget_event_cards.models import EventCard, EventLocation, EventParticipantStatus
 
 
@@ -11,31 +13,38 @@ def build_parser() -> argparse.ArgumentParser:
     from laget_event_cards.scraping.session import DEFAULT_STATE_PATH
 
     parser = argparse.ArgumentParser(prog="laget-event-cards")
-    parser.add_argument("--state-path", type=Path, default=DEFAULT_STATE_PATH)
+    parser.add_argument("--config", type=Path, default=DEFAULT_CONFIG_PATH)
+    parser.add_argument("--state-path", type=Path, default=None)
 
     subparsers = parser.add_subparsers(dest="command", required=True)
 
+    show_parser = subparsers.add_parser("show", help="Show upcoming event cards.")
+    add_common_auth_args(show_parser)
+    show_parser.add_argument("--output-dir", type=Path, default=None)
+    show_parser.add_argument("--save-html", action="store_true")
+    show_parser.add_argument("--from-json", type=Path, default=None)
+
     inspect_home_parser = subparsers.add_parser("inspect-home", help="Log in and inspect the logged-in home page.")
     add_common_auth_args(inspect_home_parser)
-    inspect_home_parser.add_argument("--output-dir", type=Path, default=Path(".local/debug"))
+    inspect_home_parser.add_argument("--output-dir", type=Path, default=None)
 
     inspect_events_parser = subparsers.add_parser("inspect-events", help="Fetch candidate event detail pages.")
     add_common_auth_args(inspect_events_parser)
-    inspect_events_parser.add_argument("--output-dir", type=Path, default=Path(".local/debug"))
+    inspect_events_parser.add_argument("--output-dir", type=Path, default=None)
     inspect_events_parser.add_argument("--save-html", action="store_true")
 
     inspect_pages_parser = subparsers.add_parser("inspect-pages", help="Fetch the 'Mina sidor' menu payload.")
     add_common_auth_args(inspect_pages_parser)
-    inspect_pages_parser.add_argument("--output-dir", type=Path, default=Path(".local/debug"))
+    inspect_pages_parser.add_argument("--output-dir", type=Path, default=None)
 
     inspect_site_parser = subparsers.add_parser("inspect-site", help="Fetch and inspect a specific team/site page.")
     add_common_auth_args(inspect_site_parser)
     inspect_site_parser.add_argument("--site", required=True, help="Site slug or full URL, for example Malarhojden-HagerstenFF-P2015Syd")
-    inspect_site_parser.add_argument("--output-dir", type=Path, default=Path(".local/debug"))
+    inspect_site_parser.add_argument("--output-dir", type=Path, default=None)
 
     show_cards_parser = subparsers.add_parser("show-cards", help="Scrape events and render terminal event cards.")
     add_common_auth_args(show_cards_parser)
-    show_cards_parser.add_argument("--output-dir", type=Path, default=Path(".local/debug"))
+    show_cards_parser.add_argument("--output-dir", type=Path, default=None)
     show_cards_parser.add_argument("--save-html", action="store_true")
     show_cards_parser.add_argument(
         "--from-json",
@@ -43,6 +52,10 @@ def build_parser() -> argparse.ArgumentParser:
         default=None,
         help="Render cards from an existing event_cards.json file instead of scraping live.",
     )
+
+    init_config_parser = subparsers.add_parser("init-config", help="Create or update a local config file.")
+    init_config_parser.add_argument("--output-dir", type=Path, default=Path(".local/debug"))
+    init_config_parser.add_argument("--state-path", type=Path, default=DEFAULT_STATE_PATH)
 
     return parser
 
@@ -53,13 +66,40 @@ def add_common_auth_args(parser: argparse.ArgumentParser) -> None:
 
 
 def main() -> int:
-    from laget_event_cards.scraping.session import LagetSession
+    from laget_event_cards.scraping.session import DEFAULT_STATE_PATH, LagetSession
 
     parser = build_parser()
     args = parser.parse_args()
-    email = args.email or os.environ.get("LAGET_EMAIL")
-    password = args.password or os.environ.get("LAGET_PASSWORD")
-    session = LagetSession(state_path=args.state_path)
+    config = load_config(args.config)
+    email = resolve_value(getattr(args, "email", None), os.environ.get("LAGET_EMAIL"), config.email)
+    password = resolve_value(getattr(args, "password", None), os.environ.get("LAGET_PASSWORD"), config.password)
+    output_dir = resolve_path(getattr(args, "output_dir", None), config.output_dir, Path(".local/debug"))
+    state_path = resolve_path(args.state_path, config.state_path, DEFAULT_STATE_PATH)
+    session = LagetSession(state_path=state_path)
+
+    if args.command == "init-config":
+        init_config(args.config, output_dir=args.output_dir, state_path=args.state_path)
+        return 0
+
+    if args.command == "show":
+        from laget_event_cards.render.text_cards import render_event_cards
+        from laget_event_cards.scraping.probe import inspect_combined_events
+
+        if args.from_json is not None:
+            card_dicts = json.loads(args.from_json.read_text(encoding="utf-8"))
+        else:
+            card_dicts = session.run_with_context(
+                email=email,
+                password=password,
+                callback=lambda http_session: inspect_combined_events(
+                    http_session,
+                    output_dir=output_dir,
+                    save_html=args.save_html,
+                ),
+            )
+        cards = [event_card_from_dict(card_dict) for card_dict in card_dicts]
+        print(render_event_cards(cards))
+        return 0
 
     if args.command == "inspect-home":
         from laget_event_cards.scraping.probe import inspect_home
@@ -67,7 +107,7 @@ def main() -> int:
         links = session.run_with_context(
             email=email,
             password=password,
-            callback=lambda http_session: inspect_home(http_session, output_dir=args.output_dir),
+            callback=lambda http_session: inspect_home(http_session, output_dir=output_dir),
         )
         print(json.dumps(links, indent=2, ensure_ascii=False))
         return 0
@@ -80,7 +120,7 @@ def main() -> int:
             password=password,
             callback=lambda http_session: inspect_events(
                 http_session,
-                output_dir=args.output_dir,
+                output_dir=output_dir,
                 save_html=args.save_html,
             ),
         )
@@ -95,7 +135,7 @@ def main() -> int:
             password=password,
             callback=lambda http_session: inspect_pages_menu(
                 http_session,
-                output_dir=args.output_dir,
+                output_dir=output_dir,
             ),
         )
         print(json.dumps(payload, indent=2, ensure_ascii=False))
@@ -110,7 +150,7 @@ def main() -> int:
             callback=lambda http_session: inspect_site(
                 http_session,
                 site=args.site,
-                output_dir=args.output_dir,
+                output_dir=output_dir,
             ),
         )
         print(json.dumps(payload, indent=2, ensure_ascii=False))
@@ -128,7 +168,7 @@ def main() -> int:
                 password=password,
                 callback=lambda http_session: inspect_combined_events(
                     http_session,
-                    output_dir=args.output_dir,
+                    output_dir=output_dir,
                     save_html=args.save_html,
                 ),
             )
@@ -192,6 +232,31 @@ def dedupe_names(values: list[str]) -> list[str]:
         seen.add(value)
         result.append(value)
     return result
+
+
+def resolve_value(*values: str | None) -> str | None:
+    for value in values:
+        if value:
+            return value
+    return None
+
+
+def resolve_path(cli_value: Path | None, config_value: Path | None, fallback: Path) -> Path:
+    return cli_value or config_value or fallback
+
+
+def init_config(config_path: Path, *, output_dir: Path, state_path: Path) -> None:
+    existing = load_config(config_path)
+    email = input(f"Laget.se email [{existing.email or ''}]: ").strip() or existing.email
+    password = getpass.getpass("Laget.se password (leave blank to keep existing): ").strip() or existing.password
+    config = AppConfig(
+        email=email,
+        password=password,
+        output_dir=output_dir,
+        state_path=state_path,
+    )
+    write_config(config_path, config)
+    print(f"Saved config to {config_path}")
 
 
 if __name__ == "__main__":
