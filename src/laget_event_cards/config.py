@@ -12,6 +12,7 @@ DEFAULT_CONFIG_PATH = Path.home() / ".config" / "laget-event-cards" / "config.js
 class AppConfig:
     email: str | None = None
     password: str | None = None
+    home_address: str | None = None
     output_dir: Path | None = None
     state_path: Path | None = None
 
@@ -26,6 +27,7 @@ def load_config(path: Path) -> AppConfig:
     return AppConfig(
         email=credentials.get("email"),
         password=credentials.get("password"),
+        home_address=defaults.get("home_address"),
         output_dir=Path(defaults["output_dir"]) if defaults.get("output_dir") else None,
         state_path=Path(defaults["state_path"]) if defaults.get("state_path") else None,
     )
@@ -39,6 +41,7 @@ def write_config(path: Path, config: AppConfig) -> None:
             "password": config.password,
         },
         "defaults": {
+            "home_address": config.home_address,
             "output_dir": str(config.output_dir) if config.output_dir else None,
             "state_path": str(config.state_path) if config.state_path else None,
         },

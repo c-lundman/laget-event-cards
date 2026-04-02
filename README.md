@@ -36,6 +36,12 @@ If an event only has a place name or address, geocoding can resolve coordinates 
 laget-event-cards show --geocode --weather
 ```
 
+Driving time from your home address:
+
+```bash
+laget-event-cards show --all-events --geocode --travel
+```
+
 Credentials can still be provided via:
 
 - `--email` and `--password`
@@ -52,6 +58,9 @@ Credentials can still be provided via:
 
 - `laget-event-cards show --geocode`
   Resolves missing coordinates from place or address names using Nominatim and a local cache.
+
+- `laget-event-cards show --travel`
+  Adds driving time from your configured home address using OSRM.
 
 - `laget-event-cards show --save-html`
   Also saves fetched HTML and merged JSON under `.local/debug`.

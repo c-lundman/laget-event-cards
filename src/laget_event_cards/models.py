@@ -32,6 +32,14 @@ class WeatherForecast:
 
 
 @dataclass
+class TravelEstimate:
+    mode: str | None = None
+    duration_minutes: int | None = None
+    distance_km: float | None = None
+    source: str | None = None
+
+
+@dataclass
 class EventCard:
     source_id: str
     event_id: str | None = None
@@ -48,6 +56,7 @@ class EventCard:
     description: str | None = None
     deadline: datetime | None = None
     weather: WeatherForecast | None = None
+    travel: TravelEstimate | None = None
     map_url: str | None = None
     source_url: str | None = None
     has_rsvp: bool = False
@@ -85,6 +94,16 @@ class EventCard:
                     "symbol": self.weather.symbol,
                 }
                 if self.weather
+                else None
+            ),
+            "travel": (
+                {
+                    "mode": self.travel.mode,
+                    "duration_minutes": self.travel.duration_minutes,
+                    "distance_km": self.travel.distance_km,
+                    "source": self.travel.source,
+                }
+                if self.travel
                 else None
             ),
             "map_url": self.map_url,

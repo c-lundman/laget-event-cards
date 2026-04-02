@@ -31,6 +31,8 @@ def render_event_card(card: EventCard) -> str:
         lines.append(f"{style('Adress:', BOLD)} {format_address(card.location.address)}")
     if card.weather:
         lines.append(f"{style('Väder:', BOLD)} {format_weather(card)}")
+    if card.travel:
+        lines.append(f"{style('Bil:', BOLD)} {format_travel(card)}")
 
     if card.description:
         lines.append("")
@@ -152,6 +154,18 @@ def format_weather(card: EventCard) -> str:
         parts.append(f"{weather.precipitation_mm:.1f} mm/h nederbörd")
     if weather.wind_mps is not None:
         parts.append(f"vind {weather.wind_mps:.1f} m/s")
+    return ", ".join(parts)
+
+
+def format_travel(card: EventCard) -> str:
+    travel = card.travel
+    if travel is None:
+        return ""
+    parts: list[str] = []
+    if travel.duration_minutes is not None:
+        parts.append(f"{travel.duration_minutes} min")
+    if travel.distance_km is not None:
+        parts.append(f"{travel.distance_km:.1f} km")
     return ", ".join(parts)
 
 

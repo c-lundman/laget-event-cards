@@ -9,7 +9,7 @@ from pathlib import Path
 import requests
 from urllib.parse import parse_qs, urlparse
 from laget_event_cards.config import DEFAULT_CONFIG_PATH, AppConfig, load_config, write_config
-from laget_event_cards.models import EventCard, EventLocation, EventParticipantStatus, WeatherForecast
+from laget_event_cards.models import EventCard, EventLocation, EventParticipantStatus, TravelEstimate, WeatherForecast
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -33,6 +33,8 @@ def build_parser() -> argparse.ArgumentParser:
     )
     show_parser.add_argument("--weather", action="store_true", help="Fetch weather from SMHI for events with coordinates.")
     show_parser.add_argument("--geocode", action="store_true", help="Resolve missing event coordinates from place/address names.")
+    show_parser.add_argument("--travel", action="store_true", help="Fetch driving time from the configured home address.")
+    show_parser.add_argument("--home-address", default=None, help="Override configured home address for travel calculations.")
 
     inspect_home_parser = subparsers.add_parser("inspect-home", help="Log in and inspect the logged-in home page.")
     add_common_auth_args(inspect_home_parser)
@@ -69,6 +71,8 @@ def build_parser() -> argparse.ArgumentParser:
     )
     show_cards_parser.add_argument("--weather", action="store_true", help="Fetch weather from SMHI for events with coordinates.")
     show_cards_parser.add_argument("--geocode", action="store_true", help="Resolve missing event coordinates from place/address names.")
+    show_cards_parser.add_argument("--travel", action="store_true", help="Fetch driving time from the configured home address.")
+    show_cards_parser.add_argument("--home-address", default=None, help="Override configured home address for travel calculations.")
 
     init_config_parser = subparsers.add_parser("init-config", help="Create or update a local config file.")
     init_config_parser.add_argument("--output-dir", type=Path, default=Path(".local/debug"))
@@ -92,6 +96,7 @@ def main() -> int:
     password = resolve_value(getattr(args, "password", None), os.environ.get("LAGET_PASSWORD"), config.password)
     output_dir = resolve_path(getattr(args, "output_dir", None), config.output_dir, Path(".local/debug"))
     state_path = resolve_path(args.state_path, config.state_path, DEFAULT_STATE_PATH)
+    home_address = resolve_value(getattr(args, "home_address", None), config.home_address)
     session = LagetSession(state_path=state_path)
 
     if args.command == "init-config":
@@ -116,10 +121,19 @@ def main() -> int:
             )
         cards = [event_card_from_dict(card_dict) for card_dict in card_dicts]
         cards = filter_cards(cards, all_events=args.all_events)
-        if args.geocode or args.weather:
+        if args.geocode or args.weather or args.travel:
             from laget_event_cards.enrich.geocoding import Geocoder
 
             cards = Geocoder(session=create_geocoding_session()).enrich_cards(cards)
+        if args.travel:
+            from laget_event_cards.enrich.travel import enrich_cards_with_driving_time
+
+            cards = enrich_cards_with_driving_time(
+                routing_session=create_routing_session(),
+                geocoding_session=create_geocoding_session(),
+                cards=cards,
+                home_address=home_address,
+            )
         if args.weather:
             from laget_event_cards.enrich.weather import enrich_cards_with_weather
 
@@ -200,10 +214,19 @@ def main() -> int:
             )
         cards = [event_card_from_dict(card_dict) for card_dict in card_dicts]
         cards = filter_cards(cards, all_events=args.all_events)
-        if args.geocode or args.weather:
+        if args.geocode or args.weather or args.travel:
             from laget_event_cards.enrich.geocoding import Geocoder
 
             cards = Geocoder(session=create_geocoding_session()).enrich_cards(cards)
+        if args.travel:
+            from laget_event_cards.enrich.travel import enrich_cards_with_driving_time
+
+            cards = enrich_cards_with_driving_time(
+                routing_session=create_routing_session(),
+                geocoding_session=create_geocoding_session(),
+                cards=cards,
+                home_address=home_address,
+            )
         if args.weather:
             from laget_event_cards.enrich.weather import enrich_cards_with_weather
 
@@ -253,6 +276,7 @@ def event_card_from_dict(payload: dict) -> EventCard:
         description=payload.get("description"),
         deadline=parse_datetime(payload.get("deadline")),
         weather=weather_from_dict(payload.get("weather")),
+        travel=travel_from_dict(payload.get("travel")),
         map_url=map_url,
         source_url=payload.get("source_url"),
         has_rsvp=payload.get("has_rsvp", False),
@@ -338,6 +362,17 @@ def weather_from_dict(payload: dict | None) -> WeatherForecast | None:
     )
 
 
+def travel_from_dict(payload: dict | None) -> TravelEstimate | None:
+    if not payload:
+        return None
+    return TravelEstimate(
+        mode=payload.get("mode"),
+        duration_minutes=payload.get("duration_minutes"),
+        distance_km=payload.get("distance_km"),
+        source=payload.get("source"),
+    )
+
+
 def filter_cards(cards: list[EventCard], *, all_events: bool) -> list[EventCard]:
     if all_events:
         return cards
@@ -364,6 +399,18 @@ def create_geocoding_session() -> requests.Session:
         {
             "User-Agent": (
                 "laget-event-cards/0.1 (local CLI geocoder)"
+            )
+        }
+    )
+    return session
+
+
+def create_routing_session() -> requests.Session:
+    session = requests.Session()
+    session.headers.update(
+        {
+            "User-Agent": (
+                "laget-event-cards/0.1 (local CLI routing)"
             )
         }
     )
@@ -406,9 +453,11 @@ def init_config(config_path: Path, *, output_dir: Path, state_path: Path) -> Non
     existing = load_config(config_path)
     email = input(f"Laget.se email [{existing.email or ''}]: ").strip() or existing.email
     password = getpass.getpass("Laget.se password (leave blank to keep existing): ").strip() or existing.password
+    home_address = input(f"Home address [{existing.home_address or ''}]: ").strip() or existing.home_address
     config = AppConfig(
         email=email,
         password=password,
+        home_address=home_address,
         output_dir=output_dir,
         state_path=state_path,
     )
