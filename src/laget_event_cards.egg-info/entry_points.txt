@@ -1,2 +1,0 @@
-[console_scripts]
-laget-event-cards = laget_event_cards.cli:main
