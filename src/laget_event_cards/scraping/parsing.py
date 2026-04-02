@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from datetime import datetime
 import re
 from urllib.parse import parse_qs, urljoin, urlparse
 
@@ -75,6 +76,9 @@ def parse_event_details(html: str, source_id: str) -> EventCard:
     map_url = map_link.get("href") if map_link else None
 
     participants = parse_participants(soup)
+    starts_at, ends_at = parse_rsvp_event_times(raw_fields.get("Datum"), raw_fields.get("Tid"))
+    gathering_at = parse_swedish_datetime(raw_fields.get("Samling"))
+    deadline = parse_swedish_datetime(raw_fields.get("Anmälningsstopp"))
 
     return EventCard(
         source_id=source_id,
@@ -82,10 +86,12 @@ def parse_event_details(html: str, source_id: str) -> EventCard:
         title=title,
         team_name=team_name,
         child_name=child_name,
+        starts_at=starts_at,
+        ends_at=ends_at,
         date_label=raw_fields.get("Datum"),
         time_label=raw_fields.get("Tid"),
-        gathering_at=raw_fields.get("Samling"),
-        deadline=raw_fields.get("Anmälningsstopp"),
+        gathering_at=gathering_at,
+        deadline=deadline,
         location=EventLocation(
             name=raw_fields.get("Plats"),
             address=address,
@@ -110,6 +116,7 @@ def parse_site_upcoming_events(html: str, site_name: str, site_url: str) -> list
         event_id = extract_event_id(href)
         if not href or not title or not event_id:
             continue
+        starts_at = parse_site_row_datetime(href, time_text)
 
         cards.append(
             EventCard(
@@ -118,6 +125,7 @@ def parse_site_upcoming_events(html: str, site_name: str, site_url: str) -> list
                 site_name=site_name,
                 title=title,
                 team_name=site_name,
+                starts_at=starts_at,
                 time_label=time_text,
                 source_url=urljoin(site_url, href),
             )
@@ -153,11 +161,16 @@ def parse_site_event_page_details(
                 note_text = clean_text(note_container.get_text(" ", strip=True))
                 note_text = re.sub(r"^Anteckning:\s*", "", note_text, flags=re.IGNORECASE).strip()
                 description = note_text or None
+        start_time, end_time = parse_selected_event_times(details_root)
+    else:
+        start_time, end_time = (None, None)
 
     return EventCard(
         source_id=event_id,
         event_id=event_id,
         title=title,
+        starts_at=start_time,
+        ends_at=end_time,
         location=EventLocation(name=location_name),
         description=description,
     )
@@ -322,3 +335,125 @@ def find_selected_event_details_root(soup: BeautifulSoup, event_id: str):
         if hidden is not None:
             return container
     return None
+
+
+def parse_rsvp_event_times(date_label: str | None, time_label: str | None) -> tuple[datetime | None, datetime | None]:
+    if not date_label or not time_label:
+        return None, None
+    base_date = parse_swedish_date(date_label)
+    if base_date is None:
+        return None, None
+    start_time, end_time = parse_time_range(time_label)
+    start_dt = combine_date_time(base_date, start_time)
+    end_dt = combine_date_time(base_date, end_time) if end_time else None
+    return start_dt, end_dt
+
+
+def parse_site_row_datetime(href: str, time_text: str | None) -> datetime | None:
+    path_match = re.search(r"/Event/Month/(\d{4})/(\d{1,2})/(\d{1,2})", href)
+    if not path_match:
+        return None
+    year, month, day = map(int, path_match.groups())
+    hour = 0
+    minute = 0
+    if time_text:
+        time_match = re.search(r"(\d{1,2}):(\d{2})", time_text)
+        if time_match:
+            hour = int(time_match.group(1))
+            minute = int(time_match.group(2))
+    return datetime(year, month, day, hour, minute)
+
+
+def parse_selected_event_times(details_root) -> tuple[datetime | None, datetime | None]:
+    hidden = details_root.select_one('input[name="eventId"]')
+    event_id = hidden.get("value") if hidden else None
+    item = details_root.find_parent("li", class_="fullCalendar__item")
+    if item is None:
+        return None, None
+    day = None
+    year = None
+    month = None
+    day_container = item.find_parent("li", class_="fullCalendar__day")
+    if day_container is not None:
+        day_value = day_container.get("data-day")
+        day = int(day_value) if day_value and day_value.isdigit() else None
+    src_node = item.select_one(".js-singleEvent-toggle")
+    src = src_node.get("data-src") if src_node else ""
+    src_match = re.search(r"Year=(\d{4}).*Month=(\d{1,2})", src)
+    if src_match:
+        year, month = map(int, src_match.groups())
+    if year is None or month is None or day is None:
+        current = datetime.now()
+        year = year or current.year
+        month = month or current.month
+        if day is None:
+            return None, None
+
+    time_nodes = item.select(".fullCalendar__time")
+    start = extract_time_from_text(time_nodes[0].get_text(" ", strip=True)) if len(time_nodes) >= 1 else None
+    end = extract_time_from_text(time_nodes[1].get_text(" ", strip=True)) if len(time_nodes) >= 2 else None
+    base_date = datetime(year, month, day)
+    start_dt = combine_date_time(base_date, start)
+    end_dt = combine_date_time(base_date, end) if end else None
+    return start_dt, end_dt
+
+
+def parse_swedish_datetime(value: str | None) -> datetime | None:
+    if not value:
+        return None
+    date = parse_swedish_date(value)
+    if date is None:
+        return None
+    time_match = re.search(r"(\d{1,2}):(\d{2})", value)
+    if not time_match:
+        return date
+    hour = int(time_match.group(1))
+    minute = int(time_match.group(2))
+    return datetime(date.year, date.month, date.day, hour, minute)
+
+
+def parse_swedish_date(value: str) -> datetime | None:
+    months = {
+        "jan": 1, "januari": 1,
+        "feb": 2, "februari": 2,
+        "mar": 3, "mars": 3,
+        "apr": 4, "april": 4,
+        "maj": 5,
+        "jun": 6, "juni": 6,
+        "jul": 7, "juli": 7,
+        "aug": 8, "augusti": 8,
+        "sep": 9, "september": 9,
+        "okt": 10, "oktober": 10,
+        "nov": 11, "november": 11,
+        "dec": 12, "december": 12,
+    }
+    match = re.search(r"(\d{1,2})\s+([A-Za-zåäöÅÄÖ]+)", value)
+    if not match:
+        return None
+    day = int(match.group(1))
+    month = months.get(match.group(2).lower())
+    if month is None:
+        return None
+    return datetime(datetime.now().year, month, day)
+
+
+def parse_time_range(value: str) -> tuple[tuple[int, int] | None, tuple[int, int] | None]:
+    matches = re.findall(r"(\d{1,2}):(\d{2})", value)
+    if not matches:
+        return None, None
+    start = (int(matches[0][0]), int(matches[0][1]))
+    end = (int(matches[1][0]), int(matches[1][1])) if len(matches) > 1 else None
+    return start, end
+
+
+def extract_time_from_text(value: str) -> tuple[int, int] | None:
+    match = re.search(r"(\d{1,2}):(\d{2})", value)
+    if not match:
+        return None
+    return int(match.group(1)), int(match.group(2))
+
+
+def combine_date_time(base_date: datetime, time_value: tuple[int, int] | None) -> datetime | None:
+    if time_value is None:
+        return None
+    return datetime(base_date.year, base_date.month, base_date.day, time_value[0], time_value[1])

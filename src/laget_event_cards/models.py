@@ -1,6 +1,7 @@
 from __future__ import annotations
 
-from dataclasses import asdict, dataclass, field
+from dataclasses import dataclass, field
+from datetime import datetime
 from typing import Any
 
 
@@ -28,14 +29,14 @@ class EventCard:
     title: str | None = None
     team_name: str | None = None
     child_name: str | None = None
-    starts_at: str | None = None
-    ends_at: str | None = None
-    gathering_at: str | None = None
+    starts_at: datetime | None = None
+    ends_at: datetime | None = None
+    gathering_at: datetime | None = None
     date_label: str | None = None
     time_label: str | None = None
     location: EventLocation = field(default_factory=EventLocation)
     description: str | None = None
-    deadline: str | None = None
+    deadline: datetime | None = None
     map_url: str | None = None
     source_url: str | None = None
     has_rsvp: bool = False
@@ -43,4 +44,34 @@ class EventCard:
     raw_fields: dict[str, str] = field(default_factory=dict)
 
     def to_dict(self) -> dict[str, Any]:
-        return asdict(self)
+        return {
+            "source_id": self.source_id,
+            "event_id": self.event_id,
+            "site_name": self.site_name,
+            "title": self.title,
+            "team_name": self.team_name,
+            "child_name": self.child_name,
+            "starts_at": self.starts_at.isoformat() if self.starts_at else None,
+            "ends_at": self.ends_at.isoformat() if self.ends_at else None,
+            "gathering_at": self.gathering_at.isoformat() if self.gathering_at else None,
+            "date_label": self.date_label,
+            "time_label": self.time_label,
+            "location": {
+                "name": self.location.name,
+                "address": self.location.address,
+                "latitude": self.location.latitude,
+                "longitude": self.location.longitude,
+            },
+            "description": self.description,
+            "deadline": self.deadline.isoformat() if self.deadline else None,
+            "map_url": self.map_url,
+            "source_url": self.source_url,
+            "has_rsvp": self.has_rsvp,
+            "participants": {
+                "called": self.participants.called,
+                "accepted": self.participants.accepted,
+                "declined": self.participants.declined,
+                "unanswered": self.participants.unanswered,
+            },
+            "raw_fields": self.raw_fields,
+        }

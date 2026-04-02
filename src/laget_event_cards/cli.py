@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import argparse
+from datetime import datetime
 import getpass
 import json
 import os
@@ -23,6 +24,11 @@ def build_parser() -> argparse.ArgumentParser:
     show_parser.add_argument("--output-dir", type=Path, default=None)
     show_parser.add_argument("--save-html", action="store_true")
     show_parser.add_argument("--from-json", type=Path, default=None)
+    show_parser.add_argument(
+        "--all-events",
+        action="store_true",
+        help="Show all upcoming events instead of only events with RSVP details.",
+    )
 
     inspect_home_parser = subparsers.add_parser("inspect-home", help="Log in and inspect the logged-in home page.")
     add_common_auth_args(inspect_home_parser)
@@ -46,6 +52,11 @@ def build_parser() -> argparse.ArgumentParser:
     add_common_auth_args(show_cards_parser)
     show_cards_parser.add_argument("--output-dir", type=Path, default=None)
     show_cards_parser.add_argument("--save-html", action="store_true")
+    show_cards_parser.add_argument(
+        "--all-events",
+        action="store_true",
+        help="Show all upcoming events instead of only events with RSVP details.",
+    )
     show_cards_parser.add_argument(
         "--from-json",
         type=Path,
@@ -98,6 +109,7 @@ def main() -> int:
                 ),
             )
         cards = [event_card_from_dict(card_dict) for card_dict in card_dicts]
+        cards = filter_cards(cards, all_events=args.all_events)
         print(render_event_cards(cards))
         return 0
 
@@ -173,6 +185,7 @@ def main() -> int:
                 ),
             )
         cards = [event_card_from_dict(card_dict) for card_dict in card_dicts]
+        cards = filter_cards(cards, all_events=args.all_events)
         print(render_event_cards(cards))
         return 0
 
@@ -197,9 +210,9 @@ def event_card_from_dict(payload: dict) -> EventCard:
         title=payload.get("title"),
         team_name=payload.get("team_name"),
         child_name=payload.get("child_name"),
-        starts_at=payload.get("starts_at"),
-        ends_at=payload.get("ends_at"),
-        gathering_at=payload.get("gathering_at"),
+        starts_at=parse_datetime(payload.get("starts_at")),
+        ends_at=parse_datetime(payload.get("ends_at")),
+        gathering_at=parse_datetime(payload.get("gathering_at")),
         date_label=payload.get("date_label"),
         time_label=payload.get("time_label"),
         location=EventLocation(
@@ -209,7 +222,7 @@ def event_card_from_dict(payload: dict) -> EventCard:
             longitude=location_payload.get("longitude"),
         ),
         description=payload.get("description"),
-        deadline=payload.get("deadline"),
+        deadline=parse_datetime(payload.get("deadline")),
         map_url=payload.get("map_url"),
         source_url=payload.get("source_url"),
         has_rsvp=payload.get("has_rsvp", False),
@@ -232,6 +245,60 @@ def dedupe_names(values: list[str]) -> list[str]:
         seen.add(value)
         result.append(value)
     return result
+
+
+def parse_datetime(value: str | None) -> datetime | None:
+    if not value:
+        return None
+    try:
+        return datetime.fromisoformat(value)
+    except ValueError:
+        return parse_swedish_datetime(value)
+
+
+def parse_swedish_datetime(value: str) -> datetime | None:
+    months = {
+        "jan": 1, "januari": 1,
+        "feb": 2, "februari": 2,
+        "mar": 3, "mars": 3,
+        "apr": 4, "april": 4,
+        "maj": 5,
+        "jun": 6, "juni": 6,
+        "jul": 7, "juli": 7,
+        "aug": 8, "augusti": 8,
+        "sep": 9, "september": 9,
+        "okt": 10, "oktober": 10,
+        "nov": 11, "november": 11,
+        "dec": 12, "december": 12,
+    }
+
+    parts = value.strip().lower().split(",", 1)
+    date_match = None
+    import re
+    date_match = re.search(r"(\d{1,2})\s+([a-zåäö]+)", parts[0])
+    if not date_match:
+        return None
+
+    day = int(date_match.group(1))
+    month = months.get(date_match.group(2))
+    if month is None:
+        return None
+
+    hour = 0
+    minute = 0
+    if len(parts) > 1:
+        time_match = re.search(r"(\d{1,2}):(\d{2})", parts[1])
+        if time_match:
+            hour = int(time_match.group(1))
+            minute = int(time_match.group(2))
+
+    return datetime(datetime.now().year, month, day, hour, minute)
+
+
+def filter_cards(cards: list[EventCard], *, all_events: bool) -> list[EventCard]:
+    if all_events:
+        return cards
+    return [card for card in cards if card.has_rsvp]
 
 
 def resolve_value(*values: str | None) -> str | None:

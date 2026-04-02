@@ -263,6 +263,12 @@ def extract_event_id_from_url(url: str) -> str | None:
 
 
 def sort_key_for_event(card: dict) -> tuple[str, str]:
+    sort_dt = card.get("starts_at")
+    if isinstance(sort_dt, str):
+        try:
+            return (datetime.fromisoformat(sort_dt).isoformat(), card.get("title") or "")
+        except ValueError:
+            pass
     sort_dt = parse_sort_datetime(card)
     if sort_dt is None:
         return ("9999-12-31T23:59", card.get("title") or "")

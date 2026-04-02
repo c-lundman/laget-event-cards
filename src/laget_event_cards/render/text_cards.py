@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from datetime import datetime
 from laget_event_cards.models import EventCard
 
 RESET = "\033[0m"
@@ -21,9 +22,9 @@ def render_event_card(card: EventCard) -> str:
         lines.append(f"{style('Tid:', BOLD)} {time_line}")
 
     if card.gathering_at:
-        lines.append(f"{style('Samling:', BOLD)} {card.gathering_at}")
+        lines.append(f"{style('Samling:', BOLD)} {format_single_datetime(card.gathering_at)}")
     if card.deadline:
-        lines.append(f"{style('Osa senast:', BOLD)} {card.deadline}")
+        lines.append(f"{style('Osa senast:', BOLD)} {format_single_datetime(card.deadline)}")
     if card.location.name:
         lines.append(f"{style('Plats:', BOLD)} {card.location.name}")
     if card.location.address:
@@ -76,6 +77,8 @@ def wrap_text(value: str, width: int) -> list[str]:
 
 
 def format_time_line(card: EventCard) -> str | None:
+    if card.starts_at:
+        return format_event_time_line(card.starts_at, card.ends_at)
     if card.date_label and card.time_label:
         date_label = normalize_swedish_months(card.date_label)
         time_label = normalize_swedish_months(card.time_label)
@@ -115,3 +118,37 @@ def sort_name_key(value: str) -> str:
 
 def style(value: str, *codes: str) -> str:
     return f"{''.join(codes)}{value}{RESET}"
+
+
+def format_event_time_line(starts_at: datetime, ends_at: datetime | None) -> str:
+    month = swedish_month_abbrev(starts_at.month)
+    date_part = f"{starts_at.day} {month}"
+    start_part = starts_at.strftime("%H:%M")
+    if ends_at and ends_at.date() == starts_at.date():
+        return f"{date_part}, {start_part}-{ends_at.strftime('%H:%M')}"
+    return f"{date_part}, {start_part}"
+
+
+def format_single_datetime(value: datetime) -> str:
+    month = swedish_month_abbrev(value.month)
+    if value.hour == 0 and value.minute == 0:
+        return f"{value.day} {month}"
+    return f"{value.day} {month}, {value.strftime('%H:%M')}"
+
+
+def swedish_month_abbrev(month: int) -> str:
+    values = {
+        1: "jan",
+        2: "feb",
+        3: "mar",
+        4: "apr",
+        5: "maj",
+        6: "jun",
+        7: "jul",
+        8: "aug",
+        9: "sep",
+        10: "okt",
+        11: "nov",
+        12: "dec",
+    }
+    return values[month]
