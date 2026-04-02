@@ -485,6 +485,9 @@ def parse_selected_event_times(details_root) -> tuple[datetime | None, datetime 
     src_match = re.search(r"Year=(\d{4}).*Month=(\d{1,2})", src)
     if src_match:
         year, month = map(int, src_match.groups())
+    elif item is not None:
+        document_root = item.find_parent("html") or item
+        year, month = parse_calendar_page_year_month(document_root)
     if year is None or month is None or day is None:
         current = datetime.now()
         year = year or current.year
@@ -495,7 +498,10 @@ def parse_selected_event_times(details_root) -> tuple[datetime | None, datetime 
     time_nodes = item.select(".fullCalendar__time")
     start = extract_time_from_text(time_nodes[0].get_text(" ", strip=True)) if len(time_nodes) >= 1 else None
     end = extract_time_from_text(time_nodes[1].get_text(" ", strip=True)) if len(time_nodes) >= 2 else None
-    base_date = datetime(year, month, day)
+    try:
+        base_date = datetime(year, month, day)
+    except ValueError:
+        return None, None
     start_dt = combine_date_time(base_date, start)
     end_dt = combine_date_time(base_date, end) if end else None
     return start_dt, end_dt
