@@ -1,0 +1,198 @@
+from __future__ import annotations
+
+import argparse
+import json
+import os
+from pathlib import Path
+from laget_event_cards.models import EventCard, EventLocation, EventParticipantStatus
+
+
+def build_parser() -> argparse.ArgumentParser:
+    from laget_event_cards.scraping.session import DEFAULT_STATE_PATH
+
+    parser = argparse.ArgumentParser(prog="laget-event-cards")
+    parser.add_argument("--state-path", type=Path, default=DEFAULT_STATE_PATH)
+
+    subparsers = parser.add_subparsers(dest="command", required=True)
+
+    inspect_home_parser = subparsers.add_parser("inspect-home", help="Log in and inspect the logged-in home page.")
+    add_common_auth_args(inspect_home_parser)
+    inspect_home_parser.add_argument("--output-dir", type=Path, default=Path(".local/debug"))
+
+    inspect_events_parser = subparsers.add_parser("inspect-events", help="Fetch candidate event detail pages.")
+    add_common_auth_args(inspect_events_parser)
+    inspect_events_parser.add_argument("--output-dir", type=Path, default=Path(".local/debug"))
+    inspect_events_parser.add_argument("--save-html", action="store_true")
+
+    inspect_pages_parser = subparsers.add_parser("inspect-pages", help="Fetch the 'Mina sidor' menu payload.")
+    add_common_auth_args(inspect_pages_parser)
+    inspect_pages_parser.add_argument("--output-dir", type=Path, default=Path(".local/debug"))
+
+    inspect_site_parser = subparsers.add_parser("inspect-site", help="Fetch and inspect a specific team/site page.")
+    add_common_auth_args(inspect_site_parser)
+    inspect_site_parser.add_argument("--site", required=True, help="Site slug or full URL, for example Malarhojden-HagerstenFF-P2015Syd")
+    inspect_site_parser.add_argument("--output-dir", type=Path, default=Path(".local/debug"))
+
+    show_cards_parser = subparsers.add_parser("show-cards", help="Scrape events and render terminal event cards.")
+    add_common_auth_args(show_cards_parser)
+    show_cards_parser.add_argument("--output-dir", type=Path, default=Path(".local/debug"))
+    show_cards_parser.add_argument("--save-html", action="store_true")
+    show_cards_parser.add_argument(
+        "--from-json",
+        type=Path,
+        default=None,
+        help="Render cards from an existing event_cards.json file instead of scraping live.",
+    )
+
+    return parser
+
+
+def add_common_auth_args(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("--email")
+    parser.add_argument("--password")
+
+
+def main() -> int:
+    from laget_event_cards.scraping.session import LagetSession
+
+    parser = build_parser()
+    args = parser.parse_args()
+    email = args.email or os.environ.get("LAGET_EMAIL")
+    password = args.password or os.environ.get("LAGET_PASSWORD")
+    session = LagetSession(state_path=args.state_path)
+
+    if args.command == "inspect-home":
+        from laget_event_cards.scraping.probe import inspect_home
+
+        links = session.run_with_context(
+            email=email,
+            password=password,
+            callback=lambda http_session: inspect_home(http_session, output_dir=args.output_dir),
+        )
+        print(json.dumps(links, indent=2, ensure_ascii=False))
+        return 0
+
+    if args.command == "inspect-events":
+        from laget_event_cards.scraping.probe import inspect_events
+
+        cards = session.run_with_context(
+            email=email,
+            password=password,
+            callback=lambda http_session: inspect_events(
+                http_session,
+                output_dir=args.output_dir,
+                save_html=args.save_html,
+            ),
+        )
+        print(json.dumps(cards, indent=2, ensure_ascii=False))
+        return 0
+
+    if args.command == "inspect-pages":
+        from laget_event_cards.scraping.probe import inspect_pages_menu
+
+        payload = session.run_with_context(
+            email=email,
+            password=password,
+            callback=lambda http_session: inspect_pages_menu(
+                http_session,
+                output_dir=args.output_dir,
+            ),
+        )
+        print(json.dumps(payload, indent=2, ensure_ascii=False))
+        return 0
+
+    if args.command == "inspect-site":
+        from laget_event_cards.scraping.probe import inspect_site
+
+        payload = session.run_with_context(
+            email=email,
+            password=password,
+            callback=lambda http_session: inspect_site(
+                http_session,
+                site=args.site,
+                output_dir=args.output_dir,
+            ),
+        )
+        print(json.dumps(payload, indent=2, ensure_ascii=False))
+        return 0
+
+    if args.command == "show-cards":
+        from laget_event_cards.render.text_cards import render_event_cards
+        from laget_event_cards.scraping.probe import inspect_combined_events
+
+        if args.from_json is not None:
+            card_dicts = json.loads(args.from_json.read_text(encoding="utf-8"))
+        else:
+            card_dicts = session.run_with_context(
+                email=email,
+                password=password,
+                callback=lambda http_session: inspect_combined_events(
+                    http_session,
+                    output_dir=args.output_dir,
+                    save_html=args.save_html,
+                ),
+            )
+        cards = [event_card_from_dict(card_dict) for card_dict in card_dicts]
+        print(render_event_cards(cards))
+        return 0
+
+    parser.error(f"Unknown command: {args.command}")
+    return 2
+
+
+def event_card_from_dict(payload: dict) -> EventCard:
+    location_payload = payload.get("location", {})
+    participants_payload = payload.get("participants", {})
+    called = participants_payload.get("called", [])
+    accepted = participants_payload.get("accepted", [])
+    declined = participants_payload.get("declined", [])
+    unanswered = participants_payload.get("unanswered", [])
+    if not called and (accepted or declined or unanswered):
+        called = dedupe_names([*accepted, *declined, *unanswered])
+
+    return EventCard(
+        source_id=payload["source_id"],
+        event_id=payload.get("event_id"),
+        site_name=payload.get("site_name"),
+        title=payload.get("title"),
+        team_name=payload.get("team_name"),
+        child_name=payload.get("child_name"),
+        starts_at=payload.get("starts_at"),
+        ends_at=payload.get("ends_at"),
+        gathering_at=payload.get("gathering_at"),
+        date_label=payload.get("date_label"),
+        time_label=payload.get("time_label"),
+        location=EventLocation(
+            name=location_payload.get("name"),
+            address=location_payload.get("address"),
+            latitude=location_payload.get("latitude"),
+            longitude=location_payload.get("longitude"),
+        ),
+        description=payload.get("description"),
+        deadline=payload.get("deadline"),
+        map_url=payload.get("map_url"),
+        source_url=payload.get("source_url"),
+        has_rsvp=payload.get("has_rsvp", False),
+        participants=EventParticipantStatus(
+            called=called,
+            accepted=accepted,
+            declined=declined,
+            unanswered=unanswered,
+        ),
+        raw_fields=payload.get("raw_fields", {}),
+    )
+
+
+def dedupe_names(values: list[str]) -> list[str]:
+    seen: set[str] = set()
+    result: list[str] = []
+    for value in values:
+        if value in seen:
+            continue
+        seen.add(value)
+        result.append(value)
+    return result
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

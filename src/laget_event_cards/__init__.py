@@ -1,0 +1,1 @@
+"""laget-event-cards package."""
