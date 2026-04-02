@@ -110,6 +110,7 @@ def fetch_driving_estimate(
         mode="driving",
         duration_minutes=max(1, ceil(duration_seconds / 60)),
         distance_km=round(distance_meters / 1000, 1),
+        transfers=None,
         source="OSRM",
     )
 

@@ -35,6 +35,10 @@ def render_event_card(card: EventCard) -> str:
         lines.append(f"{style('Bil:', BOLD)} {format_travel(card)}")
         if card.travel.directions_url:
             lines.append(f"{style('Väg:', BOLD)} {card.travel.directions_url}")
+    if card.transit:
+        lines.append(f"{style('Kollektivt:', BOLD)} {format_transit(card)}")
+        if card.transit.directions_url:
+            lines.append(f"{style('Resväg:', BOLD)} {card.transit.directions_url}")
 
     if card.description:
         lines.append("")
@@ -164,6 +168,18 @@ def format_travel(card: EventCard) -> str:
         parts.append(f"{travel.duration_minutes} min")
     if travel.distance_km is not None:
         parts.append(f"{travel.distance_km:.1f} km")
+    return ", ".join(parts)
+
+
+def format_transit(card: EventCard) -> str:
+    transit = card.transit
+    if transit is None:
+        return ""
+    parts: list[str] = []
+    if transit.duration_minutes is not None:
+        parts.append(f"{transit.duration_minutes} min")
+    if transit.transfers is not None:
+        parts.append(f"{transit.transfers} byte" if transit.transfers == 1 else f"{transit.transfers} byten")
     return ", ".join(parts)
 
 

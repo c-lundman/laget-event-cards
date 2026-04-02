@@ -49,6 +49,12 @@ Driving time from your home address:
 laget-event-cards show --all-events --geocode --travel
 ```
 
+Public transport time from your home address:
+
+```bash
+laget-event-cards show --all-events --geocode --transit
+```
+
 Credentials can still be provided via:
 
 - `--email` and `--password`
@@ -59,6 +65,12 @@ Home address for travel time can be provided via:
 
 - `--home-address`
 - `LAGET_HOME_ADDRESS`
+- the local config file
+
+ResRobot API key for public transport can be provided via:
+
+- `--resrobot-api-key`
+- `LAGET_RESROBOT_API_KEY`
 - the local config file
 
 ## Commands
@@ -74,6 +86,9 @@ Home address for travel time can be provided via:
 
 - `laget-event-cards show --travel`
   Adds driving time from your configured home address using OSRM.
+
+- `laget-event-cards show --transit`
+  Adds public transport time from your configured home address using Trafiklab ResRobot. Requires a ResRobot API key.
 
 - `laget-event-cards show --save-html`
   Also saves fetched HTML and merged JSON under `.local/debug`.

@@ -36,6 +36,7 @@ class TravelEstimate:
     mode: str | None = None
     duration_minutes: int | None = None
     distance_km: float | None = None
+    transfers: int | None = None
     source: str | None = None
     directions_url: str | None = None
 
@@ -58,6 +59,7 @@ class EventCard:
     deadline: datetime | None = None
     weather: WeatherForecast | None = None
     travel: TravelEstimate | None = None
+    transit: TravelEstimate | None = None
     map_url: str | None = None
     source_url: str | None = None
     has_rsvp: bool = False
@@ -102,10 +104,23 @@ class EventCard:
                     "mode": self.travel.mode,
                     "duration_minutes": self.travel.duration_minutes,
                     "distance_km": self.travel.distance_km,
+                    "transfers": self.travel.transfers,
                     "source": self.travel.source,
                     "directions_url": self.travel.directions_url,
                 }
                 if self.travel
+                else None
+            ),
+            "transit": (
+                {
+                    "mode": self.transit.mode,
+                    "duration_minutes": self.transit.duration_minutes,
+                    "distance_km": self.transit.distance_km,
+                    "transfers": self.transit.transfers,
+                    "source": self.transit.source,
+                    "directions_url": self.transit.directions_url,
+                }
+                if self.transit
                 else None
             ),
             "map_url": self.map_url,

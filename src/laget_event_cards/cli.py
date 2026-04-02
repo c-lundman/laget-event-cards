@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import argparse
 from datetime import datetime
+import sys
 import getpass
 import json
 import os
@@ -34,7 +35,9 @@ def build_parser() -> argparse.ArgumentParser:
     show_parser.add_argument("--weather", action="store_true", help="Fetch weather from SMHI for events with coordinates.")
     show_parser.add_argument("--geocode", action="store_true", help="Resolve missing event coordinates from place/address names.")
     show_parser.add_argument("--travel", action="store_true", help="Fetch driving time from the configured home address.")
+    show_parser.add_argument("--transit", action="store_true", help="Fetch public transport time from the configured home address.")
     show_parser.add_argument("--home-address", default=None, help="Override configured home address for travel calculations.")
+    show_parser.add_argument("--resrobot-api-key", default=None, help="Override the Trafiklab ResRobot API key for public transport.")
 
     inspect_home_parser = subparsers.add_parser("inspect-home", help="Log in and inspect the logged-in home page.")
     add_common_auth_args(inspect_home_parser)
@@ -72,7 +75,9 @@ def build_parser() -> argparse.ArgumentParser:
     show_cards_parser.add_argument("--weather", action="store_true", help="Fetch weather from SMHI for events with coordinates.")
     show_cards_parser.add_argument("--geocode", action="store_true", help="Resolve missing event coordinates from place/address names.")
     show_cards_parser.add_argument("--travel", action="store_true", help="Fetch driving time from the configured home address.")
+    show_cards_parser.add_argument("--transit", action="store_true", help="Fetch public transport time from the configured home address.")
     show_cards_parser.add_argument("--home-address", default=None, help="Override configured home address for travel calculations.")
+    show_cards_parser.add_argument("--resrobot-api-key", default=None, help="Override the Trafiklab ResRobot API key for public transport.")
 
     init_config_parser = subparsers.add_parser("init-config", help="Create or update a local config file.")
     init_config_parser.add_argument("--output-dir", type=Path, default=Path(".local/debug"))
@@ -101,6 +106,11 @@ def main() -> int:
         os.environ.get("LAGET_HOME_ADDRESS"),
         config.home_address,
     )
+    resrobot_api_key = resolve_value(
+        getattr(args, "resrobot_api_key", None),
+        os.environ.get("LAGET_RESROBOT_API_KEY"),
+        config.resrobot_api_key,
+    )
     session = LagetSession(state_path=state_path)
 
     if args.command == "init-config":
@@ -125,7 +135,7 @@ def main() -> int:
             )
         cards = [event_card_from_dict(card_dict) for card_dict in card_dicts]
         cards = filter_cards(cards, all_events=args.all_events)
-        if args.geocode or args.weather or args.travel:
+        if args.geocode or args.weather or args.travel or args.transit:
             from laget_event_cards.enrich.geocoding import Geocoder
 
             cards = Geocoder(session=create_geocoding_session()).enrich_cards(cards)
@@ -137,6 +147,18 @@ def main() -> int:
                 geocoding_session=create_geocoding_session(),
                 cards=cards,
                 home_address=home_address,
+            )
+        if args.transit:
+            if not resrobot_api_key:
+                print("Transit enrichment skipped: missing ResRobot API key.", file=sys.stderr)
+            from laget_event_cards.enrich.transit import enrich_cards_with_transit_time
+
+            cards = enrich_cards_with_transit_time(
+                transit_session=create_transit_session(),
+                geocoding_session=create_geocoding_session(),
+                cards=cards,
+                home_address=home_address,
+                api_key=resrobot_api_key,
             )
         if args.weather:
             from laget_event_cards.enrich.weather import enrich_cards_with_weather
@@ -218,7 +240,7 @@ def main() -> int:
             )
         cards = [event_card_from_dict(card_dict) for card_dict in card_dicts]
         cards = filter_cards(cards, all_events=args.all_events)
-        if args.geocode or args.weather or args.travel:
+        if args.geocode or args.weather or args.travel or args.transit:
             from laget_event_cards.enrich.geocoding import Geocoder
 
             cards = Geocoder(session=create_geocoding_session()).enrich_cards(cards)
@@ -230,6 +252,18 @@ def main() -> int:
                 geocoding_session=create_geocoding_session(),
                 cards=cards,
                 home_address=home_address,
+            )
+        if args.transit:
+            if not resrobot_api_key:
+                print("Transit enrichment skipped: missing ResRobot API key.", file=sys.stderr)
+            from laget_event_cards.enrich.transit import enrich_cards_with_transit_time
+
+            cards = enrich_cards_with_transit_time(
+                transit_session=create_transit_session(),
+                geocoding_session=create_geocoding_session(),
+                cards=cards,
+                home_address=home_address,
+                api_key=resrobot_api_key,
             )
         if args.weather:
             from laget_event_cards.enrich.weather import enrich_cards_with_weather
@@ -281,6 +315,7 @@ def event_card_from_dict(payload: dict) -> EventCard:
         deadline=parse_datetime(payload.get("deadline")),
         weather=weather_from_dict(payload.get("weather")),
         travel=travel_from_dict(payload.get("travel")),
+        transit=travel_from_dict(payload.get("transit")),
         map_url=map_url,
         source_url=payload.get("source_url"),
         has_rsvp=payload.get("has_rsvp", False),
@@ -373,6 +408,7 @@ def travel_from_dict(payload: dict | None) -> TravelEstimate | None:
         mode=payload.get("mode"),
         duration_minutes=payload.get("duration_minutes"),
         distance_km=payload.get("distance_km"),
+        transfers=payload.get("transfers"),
         source=payload.get("source"),
         directions_url=payload.get("directions_url"),
     )
@@ -422,6 +458,18 @@ def create_routing_session() -> requests.Session:
     return session
 
 
+def create_transit_session() -> requests.Session:
+    session = requests.Session()
+    session.headers.update(
+        {
+            "User-Agent": (
+                "laget-event-cards/0.1 (local CLI transit)"
+            )
+        }
+    )
+    return session
+
+
 def parse_coordinates_from_map_url(map_url: str | None) -> tuple[float | None, float | None]:
     if not map_url:
         return None, None
@@ -459,10 +507,12 @@ def init_config(config_path: Path, *, output_dir: Path, state_path: Path) -> Non
     email = input(f"Laget.se email [{existing.email or ''}]: ").strip() or existing.email
     password = getpass.getpass("Laget.se password (leave blank to keep existing): ").strip() or existing.password
     home_address = input(f"Home address [{existing.home_address or ''}]: ").strip() or existing.home_address
+    resrobot_api_key = getpass.getpass("ResRobot API key (leave blank to keep existing): ").strip() or existing.resrobot_api_key
     config = AppConfig(
         email=email,
         password=password,
         home_address=home_address,
+        resrobot_api_key=resrobot_api_key,
         output_dir=output_dir,
         state_path=state_path,
     )
