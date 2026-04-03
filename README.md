@@ -2,6 +2,8 @@
 
 `laget-event-cards` is a proof-of-concept Python CLI that logs into `laget.se`, scrapes upcoming activities, and renders them as terminal event cards.
 
+The cards are enhanced with extra information that is not normally available directly in `laget.se`, such as weather forecasts and travel time from your home address.
+
 This project was built together with OpenAI Codex as a coding assistant.
 
 It can show:
