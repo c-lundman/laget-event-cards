@@ -367,7 +367,7 @@ def render_show_command(
     with profile_phase(profiler, "render"):
         rendered = render_event_cards(cards)
     if profiler is not None:
-        print(profiler.render(), file=sys.stderr, end="")
+        return f"{rendered}\n\n{profiler.render().rstrip()}"
     return rendered
 
 
