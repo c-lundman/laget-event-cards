@@ -108,7 +108,7 @@ def main() -> int:
     from laget_event_cards.scraping.session import DEFAULT_STATE_PATH, LagetSession
 
     parser = build_parser()
-    args = parser.parse_args()
+    args = parser.parse_args(normalize_argv(sys.argv[1:]))
     config = load_config(args.config)
     email = resolve_value(getattr(args, "email", None), os.environ.get("LAGET_EMAIL"), config.email)
     password = resolve_value(getattr(args, "password", None), os.environ.get("LAGET_PASSWORD"), config.password)
@@ -606,6 +606,23 @@ def resolve_value(*values: str | None) -> str | None:
 
 def resolve_path(cli_value: Path | None, config_value: Path | None, fallback: Path) -> Path:
     return cli_value or config_value or fallback
+
+
+def normalize_argv(argv: list[str]) -> list[str]:
+    command_names = {
+        "show",
+        "show-cards",
+        "inspect-home",
+        "inspect-events",
+        "inspect-pages",
+        "inspect-site",
+        "init-config",
+    }
+    if not argv:
+        return ["show"]
+    if argv[0] in command_names:
+        return argv
+    return ["show", *argv]
 
 
 def init_config(config_path: Path, *, output_dir: Path, state_path: Path) -> None:

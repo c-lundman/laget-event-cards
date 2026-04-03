@@ -10,7 +10,7 @@ SRC = ROOT / "src"
 if str(SRC) not in sys.path:
     sys.path.insert(0, str(SRC))
 
-from laget_event_cards.cli import event_card_from_dict, filter_cards, filter_cards_by_title, render_enrichment_summary
+from laget_event_cards.cli import event_card_from_dict, filter_cards, filter_cards_by_title, normalize_argv, render_enrichment_summary
 from laget_event_cards.models import EnrichmentSummary
 
 
@@ -79,6 +79,14 @@ class CliFixtureTests(unittest.TestCase):
 
         self.assertEqual(len(filtered), 2)
         self.assertTrue(all("träning" not in (card.title or "").casefold() for card in filtered))
+
+    def test_normalize_argv_defaults_to_show(self) -> None:
+        self.assertEqual(normalize_argv([]), ["show"])
+        self.assertEqual(normalize_argv(["--calendar"]), ["show", "--calendar"])
+
+    def test_normalize_argv_keeps_explicit_command(self) -> None:
+        self.assertEqual(normalize_argv(["show", "--calendar"]), ["show", "--calendar"])
+        self.assertEqual(normalize_argv(["inspect-home"]), ["inspect-home"])
 
 
 if __name__ == "__main__":

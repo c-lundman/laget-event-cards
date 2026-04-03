@@ -50,15 +50,17 @@ Default view:
 laget-event-cards show
 ```
 
-This shows RSVP events only. That is usually the fastest and most useful view.
+This shows only events that currently have an active RSVP / kallelse for your child. That is usually the fastest and most useful view.
 
 ## Common Commands
 
 Upcoming RSVP events only:
 
 ```bash
-laget-event-cards show
+laget-event-cards
 ```
+
+`laget-event-cards` and `laget-event-cards show` are equivalent.
 
 Include team calendar events too, limited to the next 30 days:
 
