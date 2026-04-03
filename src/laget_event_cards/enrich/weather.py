@@ -60,43 +60,61 @@ def enrich_cards_with_weather(
     ttl: timedelta = DEFAULT_WEATHER_TTL,
     match_window: timedelta = DEFAULT_FORECAST_MATCH_WINDOW,
     summary: EnrichmentSummary | None = None,
+    profiler=None,
 ) -> list[EventCard]:
     cache = JsonCache(cache_path)
     enriched: list[EventCard] = []
     current_time = ensure_utc(now or datetime.now(UTC))
 
-    for card in cards:
-        if card.starts_at is None:
-            enriched.append(card)
-            continue
-        lat = card.location.latitude
-        lon = card.location.longitude
-        if lat is None or lon is None:
-            if summary is not None:
-                summary.missing_coordinates += 1
-            enriched.append(card)
-            continue
-
-        cache_key = weather_cache_key(lat=lat, lon=lon)
-        cache_entry = cache.get(cache_key)
-        payload = extract_fresh_weather_payload(cache_entry, now=current_time, ttl=ttl)
-        if payload is None:
-            try:
-                payload = fetch_smhi_forecast(session, lat=lat, lon=lon)
-            except requests.RequestException:
-                if summary is not None:
-                    summary.weather_failures += 1
+    with profile_phase(profiler, "weather"):
+        for card in cards:
+            if card.starts_at is None:
+                if profiler is not None:
+                    profiler.increment("weather.missing_start_time")
                 enriched.append(card)
                 continue
-            cache.set(cache_key, weather_cache_entry(payload, fetched_at=current_time))
+            lat = card.location.latitude
+            lon = card.location.longitude
+            if lat is None or lon is None:
+                if summary is not None:
+                    summary.missing_coordinates += 1
+                if profiler is not None:
+                    profiler.increment("weather.missing_coordinates")
+                enriched.append(card)
+                continue
 
-        forecast = find_best_forecast(payload, starts_at=card.starts_at, match_window=match_window)
-        if forecast is None:
-            if summary is not None:
-                summary.weather_failures += 1
-            enriched.append(card)
-            continue
-        enriched.append(replace(card, weather=forecast))
+            cache_key = weather_cache_key(lat=lat, lon=lon)
+            cache_entry = cache.get(cache_key)
+            payload = extract_fresh_weather_payload(cache_entry, now=current_time, ttl=ttl)
+            if payload is None:
+                if profiler is not None:
+                    profiler.increment("weather.cache_misses")
+                    profiler.increment("weather.requests")
+                try:
+                    payload = fetch_smhi_forecast(session, lat=lat, lon=lon)
+                except requests.RequestException:
+                    if summary is not None:
+                        summary.weather_failures += 1
+                    if profiler is not None:
+                        profiler.increment("weather.failures")
+                    enriched.append(card)
+                    continue
+                cache.set(cache_key, weather_cache_entry(payload, fetched_at=current_time))
+            else:
+                if profiler is not None:
+                    profiler.increment("weather.cache_hits")
+
+            forecast = find_best_forecast(payload, starts_at=card.starts_at, match_window=match_window)
+            if forecast is None:
+                if summary is not None:
+                    summary.weather_failures += 1
+                if profiler is not None:
+                    profiler.increment("weather.no_forecast")
+                enriched.append(card)
+                continue
+            if profiler is not None:
+                profiler.increment("weather.successes")
+            enriched.append(replace(card, weather=forecast))
 
     return enriched
 
@@ -236,3 +254,21 @@ def extract_fresh_weather_payload(
         return None
     payload = cache_entry.get("payload")
     return payload if isinstance(payload, dict) else None
+
+
+class profile_phase:
+    def __init__(self, profiler, name: str):
+        self.profiler = profiler
+        self.name = name
+        self._context = None
+
+    def __enter__(self):
+        if self.profiler is None:
+            return None
+        self._context = self.profiler.phase(self.name)
+        return self._context.__enter__()
+
+    def __exit__(self, exc_type, exc, tb):
+        if self._context is None:
+            return False
+        return self._context.__exit__(exc_type, exc, tb)

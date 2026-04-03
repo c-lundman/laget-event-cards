@@ -32,24 +32,28 @@ def inspect_events(
     session,
     output_dir: Path = DEFAULT_OUTPUT_DIR,
     save_html: bool = False,
+    profiler=None,
 ) -> list[dict]:
     links = inspect_home(session, output_dir=output_dir)
     cards: list[dict] = []
 
-    for index, link in enumerate(links, start=1):
-        response = session.get(link["url"])
-        response.raise_for_status()
-        html = response.text
-        source_id = f'{link["pk"]}:{link["child_id"]}:{link["site"]}'
-        card = parse_event_details(html, source_id=source_id).to_dict()
-        card["source_url"] = link["url"]
-        card["source_label"] = link["label"]
-        cards.append(card)
+    with profile_phase(profiler, "rsvp details"):
+        for index, link in enumerate(links, start=1):
+            if profiler is not None:
+                profiler.increment("rsvp details.requests")
+            response = session.get(link["url"])
+            response.raise_for_status()
+            html = response.text
+            source_id = f'{link["pk"]}:{link["child_id"]}:{link["site"]}'
+            card = parse_event_details(html, source_id=source_id).to_dict()
+            card["source_url"] = link["url"]
+            card["source_label"] = link["label"]
+            cards.append(card)
 
-        if save_html:
-            filename = sanitize_filename(f"{index:02d}-{link['pk']}-{link['child_id']}.html")
-            (output_dir / "event_html").mkdir(parents=True, exist_ok=True)
-            (output_dir / "event_html" / filename).write_text(html, encoding="utf-8")
+            if save_html:
+                filename = sanitize_filename(f"{index:02d}-{link['pk']}-{link['child_id']}.html")
+                (output_dir / "event_html").mkdir(parents=True, exist_ok=True)
+                (output_dir / "event_html" / filename).write_text(html, encoding="utf-8")
 
     save_json(output_dir / "event_cards.json", cards)
     return cards
@@ -59,8 +63,9 @@ def inspect_combined_events(
     session,
     output_dir: Path = DEFAULT_OUTPUT_DIR,
     save_html: bool = False,
+    profiler=None,
 ) -> list[dict]:
-    rsvp_cards = inspect_events(session, output_dir=output_dir, save_html=save_html)
+    rsvp_cards = inspect_events(session, output_dir=output_dir, save_html=save_html, profiler=profiler)
     pages_menu = inspect_pages_menu(session, output_dir=output_dir)
     site_entries = [
         page for page in pages_menu["pages"]
@@ -94,18 +99,24 @@ def inspect_combined_events(
         calendar_months_dir.mkdir(parents=True, exist_ok=True)
         seen_event_ids: set[str] = set()
 
-        for index, month_url in enumerate(calendar_month_urls(entry["url"]), start=1):
-            month_response = session.get(month_url)
-            month_response.raise_for_status()
-            month_html = month_response.text
-            if save_html:
-                (calendar_months_dir / f"{index:02d}.html").write_text(month_html, encoding="utf-8")
+        with profile_phase(profiler, "calendar months"):
+            for index, month_url in enumerate(calendar_month_urls(entry["url"]), start=1):
+                if profiler is not None:
+                    profiler.increment("calendar months.requests")
+                month_response = session.get(month_url)
+                month_response.raise_for_status()
+                month_html = month_response.text
+                if save_html:
+                    (calendar_months_dir / f"{index:02d}.html").write_text(month_html, encoding="utf-8")
 
-            for parsed_card in parse_calendar_month_events(month_html, site_name=entry["label"], site_url=entry["url"]):
-                if not parsed_card.event_id or parsed_card.event_id in seen_event_ids:
-                    continue
-                seen_event_ids.add(parsed_card.event_id)
-                upcoming_cards.append(parsed_card.to_dict())
+                parsed_month_cards = parse_calendar_month_events(month_html, site_name=entry["label"], site_url=entry["url"])
+                if profiler is not None:
+                    profiler.increment("calendar months.events", len(parsed_month_cards))
+                for parsed_card in parsed_month_cards:
+                    if not parsed_card.event_id or parsed_card.event_id in seen_event_ids:
+                        continue
+                    seen_event_ids.add(parsed_card.event_id)
+                    upcoming_cards.append(parsed_card.to_dict())
 
         if not upcoming_cards:
             upcoming_cards = [
@@ -114,29 +125,32 @@ def inspect_combined_events(
 
         save_json(site_output_dir / "upcoming.json", upcoming_cards)
 
-        for card in upcoming_cards:
-            event_id = card.get("event_id")
-            if not event_id:
-                continue
-            event_response = session.get(card["source_url"])
-            event_response.raise_for_status()
-            event_html = event_response.text
-            if save_html:
-                event_pages_dir = site_output_dir / "event_pages"
-                event_pages_dir.mkdir(parents=True, exist_ok=True)
-                (event_pages_dir / f"{sanitize_filename(event_id)}.html").write_text(event_html, encoding="utf-8")
+        with profile_phase(profiler, "event details"):
+            for card in upcoming_cards:
+                event_id = card.get("event_id")
+                if not event_id:
+                    continue
+                if profiler is not None:
+                    profiler.increment("event details.requests")
+                event_response = session.get(card["source_url"])
+                event_response.raise_for_status()
+                event_html = event_response.text
+                if save_html:
+                    event_pages_dir = site_output_dir / "event_pages"
+                    event_pages_dir.mkdir(parents=True, exist_ok=True)
+                    (event_pages_dir / f"{sanitize_filename(event_id)}.html").write_text(event_html, encoding="utf-8")
 
-            enriched = parse_site_event_page_details(
-                event_html,
-                event_id=event_id,
-                title_hint=card.get("title"),
-            ).to_dict()
-            card = merge_event_dicts(card, enriched)
-            existing = combined_by_event_id.get(event_id)
-            if existing is None:
-                combined_by_event_id[event_id] = card
-                continue
-            combined_by_event_id[event_id] = merge_event_dicts(card, existing)
+                enriched = parse_site_event_page_details(
+                    event_html,
+                    event_id=event_id,
+                    title_hint=card.get("title"),
+                ).to_dict()
+                card = merge_event_dicts(card, enriched)
+                existing = combined_by_event_id.get(event_id)
+                if existing is None:
+                    combined_by_event_id[event_id] = card
+                    continue
+                combined_by_event_id[event_id] = merge_event_dicts(card, existing)
 
     merged = sorted(combined_by_event_id.values(), key=sort_key_for_event)
     save_json(output_dir / "combined_event_cards.json", merged)
@@ -269,6 +283,24 @@ def calendar_month_urls(site_url: str, months_ahead: int = 6) -> list[str]:
         urls.append(f"{base_url}/{target_year}/{target_month}/1")
 
     return urls
+
+
+class profile_phase:
+    def __init__(self, profiler, name: str):
+        self.profiler = profiler
+        self.name = name
+        self._context = None
+
+    def __enter__(self):
+        if self.profiler is None:
+            return None
+        self._context = self.profiler.phase(self.name)
+        return self._context.__enter__()
+
+    def __exit__(self, exc_type, exc, tb):
+        if self._context is None:
+            return False
+        return self._context.__exit__(exc_type, exc, tb)
 
 
 def merge_event_dicts(base: dict, overlay: dict) -> dict:

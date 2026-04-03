@@ -11,6 +11,7 @@ import requests
 from urllib.parse import parse_qs, urlparse
 from laget_event_cards.config import DEFAULT_CONFIG_PATH, AppConfig, load_config, write_config
 from laget_event_cards.models import EnrichmentSummary, EventCard, EventLocation, EventParticipantStatus, TravelEstimate, WeatherForecast
+from laget_event_cards.profiling import RunProfiler
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -38,6 +39,7 @@ def build_parser() -> argparse.ArgumentParser:
     show_parser.add_argument("--transit", action="store_true", help="Fetch public transport time from the configured home address.")
     show_parser.add_argument("--home-address", default=None, help="Override configured home address for travel calculations.")
     show_parser.add_argument("--resrobot-api-key", default=None, help="Override the Trafiklab ResRobot API key for public transport.")
+    show_parser.add_argument("--profile", action="store_true", help="Print lightweight timing and cache profiling to stderr.")
 
     inspect_home_parser = subparsers.add_parser("inspect-home", help="Log in and inspect the logged-in home page.")
     add_common_auth_args(inspect_home_parser)
@@ -78,6 +80,7 @@ def build_parser() -> argparse.ArgumentParser:
     show_cards_parser.add_argument("--transit", action="store_true", help="Fetch public transport time from the configured home address.")
     show_cards_parser.add_argument("--home-address", default=None, help="Override configured home address for travel calculations.")
     show_cards_parser.add_argument("--resrobot-api-key", default=None, help="Override the Trafiklab ResRobot API key for public transport.")
+    show_cards_parser.add_argument("--profile", action="store_true", help="Print lightweight timing and cache profiling to stderr.")
 
     init_config_parser = subparsers.add_parser("init-config", help="Create or update a local config file.")
     init_config_parser.add_argument("--output-dir", type=Path, default=Path(".local/debug"))
@@ -115,61 +118,26 @@ def main() -> int:
     use_weather = not getattr(args, "no_weather", False)
     use_travel = not getattr(args, "no_travel", False)
     session = LagetSession(state_path=state_path)
+    profiler = RunProfiler() if getattr(args, "profile", False) else None
 
     if args.command == "init-config":
         init_config(args.config, output_dir=args.output_dir, state_path=args.state_path)
         return 0
 
     if args.command == "show":
-        from laget_event_cards.render.text_cards import render_event_cards
-        from laget_event_cards.scraping.probe import inspect_combined_events
-
-        if args.from_json is not None:
-            card_dicts = json.loads(args.from_json.read_text(encoding="utf-8"))
-        else:
-            card_dicts = session.run_with_context(
-                email=email,
-                password=password,
-                callback=lambda http_session: inspect_combined_events(
-                    http_session,
-                    output_dir=output_dir,
-                    save_html=args.save_html,
-                ),
-            )
-        cards = [event_card_from_dict(card_dict) for card_dict in card_dicts]
-        cards = filter_cards(cards, all_events=args.all_events)
-        summary = EnrichmentSummary()
-        if use_geocode or use_weather or use_travel or args.transit:
-            from laget_event_cards.enrich.geocoding import Geocoder
-
-            cards = Geocoder(session=create_geocoding_session()).enrich_cards(cards, summary=summary)
-        if use_travel:
-            from laget_event_cards.enrich.travel import enrich_cards_with_driving_time
-
-            cards = enrich_cards_with_driving_time(
-                routing_session=create_routing_session(),
-                geocoding_session=create_geocoding_session(),
-                cards=cards,
-                home_address=home_address,
-                summary=summary,
-            )
-        if args.transit:
-            from laget_event_cards.enrich.transit import enrich_cards_with_transit_time
-
-            cards = enrich_cards_with_transit_time(
-                transit_session=create_transit_session(),
-                geocoding_session=create_geocoding_session(),
-                cards=cards,
-                home_address=home_address,
-                api_key=resrobot_api_key,
-                summary=summary,
-            )
-        if use_weather:
-            from laget_event_cards.enrich.weather import enrich_cards_with_weather
-
-            cards = enrich_cards_with_weather(session=create_weather_session(), cards=cards, summary=summary)
-        print(render_enrichment_summary(summary), file=sys.stderr, end="")
-        print(render_event_cards(cards))
+        print(render_show_command(
+            args=args,
+            session=session,
+            email=email,
+            password=password,
+            output_dir=output_dir,
+            home_address=home_address,
+            resrobot_api_key=resrobot_api_key,
+            use_geocode=use_geocode,
+            use_weather=use_weather,
+            use_travel=use_travel,
+            profiler=profiler,
+        ))
         return 0
 
     if args.command == "inspect-home":
@@ -228,55 +196,19 @@ def main() -> int:
         return 0
 
     if args.command == "show-cards":
-        from laget_event_cards.render.text_cards import render_event_cards
-        from laget_event_cards.scraping.probe import inspect_combined_events
-
-        if args.from_json is not None:
-            card_dicts = json.loads(args.from_json.read_text(encoding="utf-8"))
-        else:
-            card_dicts = session.run_with_context(
-                email=email,
-                password=password,
-                callback=lambda http_session: inspect_combined_events(
-                    http_session,
-                    output_dir=output_dir,
-                    save_html=args.save_html,
-                ),
-            )
-        cards = [event_card_from_dict(card_dict) for card_dict in card_dicts]
-        cards = filter_cards(cards, all_events=args.all_events)
-        summary = EnrichmentSummary()
-        if use_geocode or use_weather or use_travel or args.transit:
-            from laget_event_cards.enrich.geocoding import Geocoder
-
-            cards = Geocoder(session=create_geocoding_session()).enrich_cards(cards, summary=summary)
-        if use_travel:
-            from laget_event_cards.enrich.travel import enrich_cards_with_driving_time
-
-            cards = enrich_cards_with_driving_time(
-                routing_session=create_routing_session(),
-                geocoding_session=create_geocoding_session(),
-                cards=cards,
-                home_address=home_address,
-                summary=summary,
-            )
-        if args.transit:
-            from laget_event_cards.enrich.transit import enrich_cards_with_transit_time
-
-            cards = enrich_cards_with_transit_time(
-                transit_session=create_transit_session(),
-                geocoding_session=create_geocoding_session(),
-                cards=cards,
-                home_address=home_address,
-                api_key=resrobot_api_key,
-                summary=summary,
-            )
-        if use_weather:
-            from laget_event_cards.enrich.weather import enrich_cards_with_weather
-
-            cards = enrich_cards_with_weather(session=create_weather_session(), cards=cards, summary=summary)
-        print(render_enrichment_summary(summary), file=sys.stderr, end="")
-        print(render_event_cards(cards))
+        print(render_show_command(
+            args=args,
+            session=session,
+            email=email,
+            password=password,
+            output_dir=output_dir,
+            home_address=home_address,
+            resrobot_api_key=resrobot_api_key,
+            use_geocode=use_geocode,
+            use_weather=use_weather,
+            use_travel=use_travel,
+            profiler=profiler,
+        ))
         return 0
 
     parser.error(f"Unknown command: {args.command}")
@@ -334,6 +266,89 @@ def event_card_from_dict(payload: dict) -> EventCard:
         ),
         raw_fields=payload.get("raw_fields", {}),
     )
+
+
+def render_show_command(
+    *,
+    args,
+    session,
+    email: str | None,
+    password: str | None,
+    output_dir: Path,
+    home_address: str | None,
+    resrobot_api_key: str | None,
+    use_geocode: bool,
+    use_weather: bool,
+    use_travel: bool,
+    profiler: RunProfiler | None,
+) -> str:
+    from laget_event_cards.render.text_cards import render_event_cards
+    from laget_event_cards.scraping.probe import inspect_combined_events
+
+    if args.from_json is not None:
+        with profile_phase(profiler, "load json"):
+            card_dicts = json.loads(args.from_json.read_text(encoding="utf-8"))
+    else:
+        card_dicts = session.run_with_context(
+            email=email,
+            password=password,
+            callback=lambda http_session: inspect_combined_events(
+                http_session,
+                output_dir=output_dir,
+                save_html=args.save_html,
+                profiler=profiler,
+            ),
+            profiler=profiler,
+        )
+
+    with profile_phase(profiler, "normalize"):
+        cards = [event_card_from_dict(card_dict) for card_dict in card_dicts]
+        cards = filter_cards(cards, all_events=args.all_events)
+
+    summary = EnrichmentSummary()
+    if use_geocode or use_weather or use_travel or args.transit:
+        from laget_event_cards.enrich.geocoding import Geocoder
+
+        cards = Geocoder(session=create_geocoding_session(), profiler=profiler).enrich_cards(cards, summary=summary)
+    if use_travel:
+        from laget_event_cards.enrich.travel import enrich_cards_with_driving_time
+
+        cards = enrich_cards_with_driving_time(
+            routing_session=create_routing_session(),
+            geocoding_session=create_geocoding_session(),
+            cards=cards,
+            home_address=home_address,
+            summary=summary,
+            profiler=profiler,
+        )
+    if args.transit:
+        from laget_event_cards.enrich.transit import enrich_cards_with_transit_time
+
+        cards = enrich_cards_with_transit_time(
+            transit_session=create_transit_session(),
+            geocoding_session=create_geocoding_session(),
+            cards=cards,
+            home_address=home_address,
+            api_key=resrobot_api_key,
+            summary=summary,
+            profiler=profiler,
+        )
+    if use_weather:
+        from laget_event_cards.enrich.weather import enrich_cards_with_weather
+
+        cards = enrich_cards_with_weather(
+            session=create_weather_session(),
+            cards=cards,
+            summary=summary,
+            profiler=profiler,
+        )
+
+    print(render_enrichment_summary(summary), file=sys.stderr, end="")
+    with profile_phase(profiler, "render"):
+        rendered = render_event_cards(cards)
+    if profiler is not None:
+        print(profiler.render(), file=sys.stderr, end="")
+    return rendered
 
 
 def dedupe_names(values: list[str]) -> list[str]:
@@ -494,6 +509,24 @@ def create_transit_session() -> requests.Session:
         }
     )
     return session
+
+
+class profile_phase:
+    def __init__(self, profiler, name: str):
+        self.profiler = profiler
+        self.name = name
+        self._context = None
+
+    def __enter__(self):
+        if self.profiler is None:
+            return None
+        self._context = self.profiler.phase(self.name)
+        return self._context.__enter__()
+
+    def __exit__(self, exc_type, exc, tb):
+        if self._context is None:
+            return False
+        return self._context.__exit__(exc_type, exc, tb)
 
 
 def parse_coordinates_from_map_url(map_url: str | None) -> tuple[float | None, float | None]:

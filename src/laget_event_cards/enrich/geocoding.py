@@ -15,11 +15,12 @@ DEFAULT_GEOCODE_CACHE_PATH = Path(".local/state/geocode-cache.json")
 
 
 class Geocoder:
-    def __init__(self, session: requests.Session, cache_path: Path = DEFAULT_GEOCODE_CACHE_PATH):
+    def __init__(self, session: requests.Session, cache_path: Path = DEFAULT_GEOCODE_CACHE_PATH, profiler=None):
         self.session = session
         self.cache_path = cache_path
         self.cache = self.load_cache()
         self.last_request_at = 0.0
+        self.profiler = profiler
 
     def enrich_cards(
         self,
@@ -29,52 +30,65 @@ class Geocoder:
     ) -> list[EventCard]:
         enriched: list[EventCard] = []
 
-        for card in cards:
-            if card.location.latitude is not None and card.location.longitude is not None:
-                enriched.append(card)
-                continue
+        with profile_phase(self.profiler, "geocoding"):
+            for card in cards:
+                if card.location.latitude is not None and card.location.longitude is not None:
+                    if self.profiler is not None:
+                        self.profiler.increment("geocoding.already_has_coordinates")
+                    enriched.append(card)
+                    continue
 
-            query = build_geocode_query(card)
-            if not query:
-                if summary is not None:
-                    summary.missing_coordinates += 1
-                enriched.append(card)
-                continue
+                query = build_geocode_query(card)
+                if not query:
+                    if summary is not None:
+                        summary.missing_coordinates += 1
+                    if self.profiler is not None:
+                        self.profiler.increment("geocoding.missing_query")
+                    enriched.append(card)
+                    continue
 
-            try:
-                result = self.lookup(query)
-            except requests.RequestException:
-                if summary is not None:
-                    summary.geocode_failures += 1
-                enriched.append(card)
-                continue
-            if result is None:
-                if summary is not None:
-                    summary.geocode_failures += 1
-                enriched.append(card)
-                continue
+                try:
+                    result = self.lookup(query)
+                except requests.RequestException:
+                    if summary is not None:
+                        summary.geocode_failures += 1
+                    if self.profiler is not None:
+                        self.profiler.increment("geocoding.failures")
+                    enriched.append(card)
+                    continue
+                if result is None:
+                    if summary is not None:
+                        summary.geocode_failures += 1
+                    if self.profiler is not None:
+                        self.profiler.increment("geocoding.failures")
+                    enriched.append(card)
+                    continue
 
-            latitude = result.get("lat")
-            longitude = result.get("lon")
-            if latitude is None or longitude is None:
-                if summary is not None:
-                    summary.geocode_failures += 1
-                enriched.append(card)
-                continue
+                latitude = result.get("lat")
+                longitude = result.get("lon")
+                if latitude is None or longitude is None:
+                    if summary is not None:
+                        summary.geocode_failures += 1
+                    if self.profiler is not None:
+                        self.profiler.increment("geocoding.failures")
+                    enriched.append(card)
+                    continue
 
-            updated_location = replace(
-                card.location,
-                latitude=latitude,
-                longitude=longitude,
-                address=card.location.address or result.get("display_name"),
-            )
-            enriched.append(
-                replace(
-                    card,
-                    location=updated_location,
-                    map_url=card.map_url or build_google_maps_url(latitude=latitude, longitude=longitude),
+                updated_location = replace(
+                    card.location,
+                    latitude=latitude,
+                    longitude=longitude,
+                    address=card.location.address or result.get("display_name"),
                 )
-            )
+                if self.profiler is not None:
+                    self.profiler.increment("geocoding.successes")
+                enriched.append(
+                    replace(
+                        card,
+                        location=updated_location,
+                        map_url=card.map_url or build_google_maps_url(latitude=latitude, longitude=longitude),
+                    )
+                )
         return enriched
 
     def lookup(self, query: str) -> dict[str, Any] | None:
@@ -82,12 +96,18 @@ class Geocoder:
         for candidate in candidates:
             normalized = normalize_query(candidate)
             if normalized in self.cache:
+                if self.profiler is not None:
+                    self.profiler.increment("geocoding.cache_hits")
                 cached = self.cache[normalized]
                 if cached is not None:
                     return cached
                 continue
+            if self.profiler is not None:
+                self.profiler.increment("geocoding.cache_misses")
 
             self.rate_limit()
+            if self.profiler is not None:
+                self.profiler.increment("geocoding.requests")
             response = self.session.get(
                 NOMINATIM_SEARCH_URL,
                 params={
@@ -184,3 +204,21 @@ def geocode_candidates(query: str) -> list[str]:
             pending.append(candidate.replace(", Sverige", ", Stockholm, Sverige"))
 
     return deduped
+
+
+class profile_phase:
+    def __init__(self, profiler, name: str):
+        self.profiler = profiler
+        self.name = name
+        self._context = None
+
+    def __enter__(self):
+        if self.profiler is None:
+            return None
+        self._context = self.profiler.phase(self.name)
+        return self._context.__enter__()
+
+    def __exit__(self, exc_type, exc, tb):
+        if self._context is None:
+            return False
+        return self._context.__exit__(exc_type, exc, tb)

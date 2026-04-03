@@ -28,14 +28,16 @@ def enrich_cards_with_driving_time(
     now: datetime | None = None,
     ttl: timedelta = DEFAULT_TRAVEL_TTL,
     summary: EnrichmentSummary | None = None,
+    profiler=None,
 ) -> list[EventCard]:
     if not home_address:
         if summary is not None:
             summary.missing_home_address = True
         return cards
 
-    geocoder = Geocoder(session=geocoding_session)
-    home_result = geocoder.lookup(swedenize(home_address))
+    geocoder = Geocoder(session=geocoding_session, profiler=profiler)
+    with profile_phase(profiler, "driving"):
+        home_result = geocoder.lookup(swedenize(home_address))
     if home_result is None:
         if summary is not None:
             summary.missing_home_address = True
@@ -52,51 +54,64 @@ def enrich_cards_with_driving_time(
     enriched: list[EventCard] = []
     current_time = ensure_utc(now or datetime.now(UTC))
 
-    for card in cards:
-        lat = card.location.latitude
-        lon = card.location.longitude
-        if lat is None or lon is None:
-            if summary is not None:
-                summary.missing_coordinates += 1
-            enriched.append(card)
-            continue
+    with profile_phase(profiler, "driving"):
+        for card in cards:
+            lat = card.location.latitude
+            lon = card.location.longitude
+            if lat is None or lon is None:
+                if summary is not None:
+                    summary.missing_coordinates += 1
+                if profiler is not None:
+                    profiler.increment("driving.missing_coordinates")
+                enriched.append(card)
+                continue
 
-        cache_key = driving_cache_key(
-            home_lat=home_lat,
-            home_lon=home_lon,
-            event_lat=lat,
-            event_lon=lon,
-        )
-        cached_payload = cache.get(cache_key)
-        estimate = estimate_from_cache_payload(cached_payload, now=current_time, ttl=ttl)
-        if estimate is None and not is_cache_entry_fresh(cached_payload, now=current_time, ttl=ttl):
-            estimate = fetch_driving_estimate(
-                routing_session,
+            cache_key = driving_cache_key(
                 home_lat=home_lat,
                 home_lon=home_lon,
                 event_lat=lat,
                 event_lon=lon,
             )
-            cache.set(cache_key, cache_entry(estimate_to_cache_payload(estimate), fetched_at=current_time))
+            cached_payload = cache.get(cache_key)
+            estimate = estimate_from_cache_payload(cached_payload, now=current_time, ttl=ttl)
+            if estimate is not None:
+                if profiler is not None:
+                    profiler.increment("driving.cache_hits")
+            if estimate is None and not is_cache_entry_fresh(cached_payload, now=current_time, ttl=ttl):
+                if profiler is not None:
+                    profiler.increment("driving.cache_misses")
+                    profiler.increment("driving.requests")
+                estimate = fetch_driving_estimate(
+                    routing_session,
+                    home_lat=home_lat,
+                    home_lon=home_lon,
+                    event_lat=lat,
+                    event_lon=lon,
+                )
+                cache.set(cache_key, cache_entry(estimate_to_cache_payload(estimate), fetched_at=current_time))
 
-        if estimate is None:
-            if summary is not None:
-                summary.travel_failures += 1
-            enriched.append(card)
-            continue
-        enriched.append(
-            replace(
-                card,
-                travel=replace(
-                    estimate,
-                    directions_url=build_google_directions_url(
-                        home_address=home_address,
-                        event_lat=lat,
-                        event_lon=lon,
+            if estimate is None:
+                if summary is not None:
+                    summary.travel_failures += 1
+                if profiler is not None:
+                    profiler.increment("driving.failures")
+                enriched.append(card)
+                continue
+            if profiler is not None:
+                profiler.increment("driving.successes")
+            enriched.append(
+                replace(
+                    card,
+                    travel=replace(
+                        estimate,
+                        directions_url=build_google_directions_url(
+                            home_address=home_address,
+                            event_lat=lat,
+                            event_lon=lon,
+                        ),
                     ),
-                ),
+                )
             )
-        )
 
     return enriched
 
@@ -224,3 +239,21 @@ def ensure_utc(value: datetime) -> datetime:
     if value.tzinfo is None:
         return value.replace(tzinfo=UTC)
     return value.astimezone(UTC)
+
+
+class profile_phase:
+    def __init__(self, profiler, name: str):
+        self.profiler = profiler
+        self.name = name
+        self._context = None
+
+    def __enter__(self):
+        if self.profiler is None:
+            return None
+        self._context = self.profiler.phase(self.name)
+        return self._context.__enter__()
+
+    def __exit__(self, exc_type, exc, tb):
+        if self._context is None:
+            return False
+        return self._context.__exit__(exc_type, exc, tb)

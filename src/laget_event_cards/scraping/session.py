@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from contextlib import contextmanager
 import getpass
 import json
 from pathlib import Path
@@ -18,7 +19,7 @@ class LagetSession:
     def __init__(self, state_path: Path = DEFAULT_STATE_PATH):
         self.state_path = state_path
 
-    def run_with_context(self, callback, email: str | None = None, password: str | None = None):
+    def run_with_context(self, callback, email: str | None = None, password: str | None = None, profiler=None):
         session = requests.Session()
         session.headers.update(
             {
@@ -31,11 +32,15 @@ class LagetSession:
         )
         self.load_cookies(session)
 
-        if not self.is_logged_in(session):
-            self.login(session, email=email, password=password)
-            self.save_cookies(session)
+        with profile_phase(profiler, "auth check"):
+            logged_in = self.is_logged_in(session)
+        if not logged_in:
+            with profile_phase(profiler, "login"):
+                self.login(session, email=email, password=password)
+                self.save_cookies(session)
 
-        result = callback(session)
+        with profile_phase(profiler, "scrape"):
+            result = callback(session)
         self.save_cookies(session)
         return result
 
@@ -133,3 +138,12 @@ class LagetSession:
 def save_json(path: Path, payload: object) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(payload, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+
+
+@contextmanager
+def profile_phase(profiler, name: str):
+    if profiler is None:
+        yield
+        return
+    with profiler.phase(name):
+        yield

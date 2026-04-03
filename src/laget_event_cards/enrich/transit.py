@@ -29,6 +29,7 @@ def enrich_cards_with_transit_time(
     now: datetime | None = None,
     ttl: timedelta = DEFAULT_TRANSIT_TTL,
     summary: EnrichmentSummary | None = None,
+    profiler=None,
 ) -> list[EventCard]:
     if not home_address or not api_key:
         if summary is not None:
@@ -38,8 +39,9 @@ def enrich_cards_with_transit_time(
                 summary.missing_resrobot_api_key = True
         return cards
 
-    geocoder = Geocoder(session=geocoding_session)
-    home_result = geocoder.lookup(swedenize(home_address))
+    geocoder = Geocoder(session=geocoding_session, profiler=profiler)
+    with profile_phase(profiler, "transit"):
+        home_result = geocoder.lookup(swedenize(home_address))
     if home_result is None:
         if summary is not None:
             summary.missing_home_address = True
@@ -56,46 +58,61 @@ def enrich_cards_with_transit_time(
     enriched: list[EventCard] = []
     current_time = ensure_utc(now or datetime.now(UTC))
 
-    for card in cards:
-        if card.starts_at is None:
-            enriched.append(card)
-            continue
-        lat = card.location.latitude
-        lon = card.location.longitude
-        if lat is None or lon is None:
-            if summary is not None:
-                summary.missing_coordinates += 1
-            enriched.append(card)
-            continue
+    with profile_phase(profiler, "transit"):
+        for card in cards:
+            if card.starts_at is None:
+                if profiler is not None:
+                    profiler.increment("transit.missing_start_time")
+                enriched.append(card)
+                continue
+            lat = card.location.latitude
+            lon = card.location.longitude
+            if lat is None or lon is None:
+                if summary is not None:
+                    summary.missing_coordinates += 1
+                if profiler is not None:
+                    profiler.increment("transit.missing_coordinates")
+                enriched.append(card)
+                continue
 
-        cache_key = transit_cache_key(
-            home_lat=home_lat,
-            home_lon=home_lon,
-            event_lat=lat,
-            event_lon=lon,
-            starts_at=card.starts_at,
-        )
-        cached_payload = cache.get(cache_key)
-        estimate = estimate_from_cache_payload(cached_payload, now=current_time, ttl=ttl)
-        if estimate is None and not is_cache_entry_fresh(cached_payload, now=current_time, ttl=ttl):
-            estimate = fetch_transit_estimate(
-                transit_session,
-                api_key=api_key,
+            cache_key = transit_cache_key(
                 home_lat=home_lat,
                 home_lon=home_lon,
                 event_lat=lat,
                 event_lon=lon,
                 starts_at=card.starts_at,
-                home_address=home_address,
             )
-            cache.set(cache_key, cache_entry(estimate_to_cache_payload(estimate), fetched_at=current_time))
+            cached_payload = cache.get(cache_key)
+            estimate = estimate_from_cache_payload(cached_payload, now=current_time, ttl=ttl)
+            if estimate is not None:
+                if profiler is not None:
+                    profiler.increment("transit.cache_hits")
+            if estimate is None and not is_cache_entry_fresh(cached_payload, now=current_time, ttl=ttl):
+                if profiler is not None:
+                    profiler.increment("transit.cache_misses")
+                    profiler.increment("transit.requests")
+                estimate = fetch_transit_estimate(
+                    transit_session,
+                    api_key=api_key,
+                    home_lat=home_lat,
+                    home_lon=home_lon,
+                    event_lat=lat,
+                    event_lon=lon,
+                    starts_at=card.starts_at,
+                    home_address=home_address,
+                )
+                cache.set(cache_key, cache_entry(estimate_to_cache_payload(estimate), fetched_at=current_time))
 
-        if estimate is None:
-            if summary is not None:
-                summary.transit_failures += 1
-            enriched.append(card)
-            continue
-        enriched.append(replace(card, transit=estimate))
+            if estimate is None:
+                if summary is not None:
+                    summary.transit_failures += 1
+                if profiler is not None:
+                    profiler.increment("transit.failures")
+                enriched.append(card)
+                continue
+            if profiler is not None:
+                profiler.increment("transit.successes")
+            enriched.append(replace(card, transit=estimate))
 
     return enriched
 
@@ -263,3 +280,21 @@ def ensure_utc(value: datetime) -> datetime:
     if value.tzinfo is None:
         return value.replace(tzinfo=UTC)
     return value.astimezone(UTC)
+
+
+class profile_phase:
+    def __init__(self, profiler, name: str):
+        self.profiler = profiler
+        self.name = name
+        self._context = None
+
+    def __enter__(self):
+        if self.profiler is None:
+            return None
+        self._context = self.profiler.phase(self.name)
+        return self._context.__enter__()
+
+    def __exit__(self, exc_type, exc, tb):
+        if self._context is None:
+            return False
+        return self._context.__exit__(exc_type, exc, tb)
