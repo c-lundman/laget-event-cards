@@ -18,6 +18,7 @@ class GeocodingTests(unittest.TestCase):
 
         self.assertIn("Aspuddens IP 2, Sverige", candidates)
         self.assertIn("Aspuddens IP, Sverige", candidates)
+        self.assertIn("Aspuddens idrottsplats 2, Sverige", candidates)
 
 
 if __name__ == "__main__":

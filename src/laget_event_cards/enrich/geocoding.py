@@ -202,6 +202,8 @@ def geocode_candidates(query: str) -> list[str]:
         stripped_number = strip_trailing_venue_number(candidate)
         if stripped_number and stripped_number != candidate:
             pending.append(stripped_number)
+        if " ip" in lowered:
+            pending.append(candidate.replace(" IP", " idrottsplats").replace(" ip", " idrottsplats"))
         if " bp" in lowered:
             pending.append(candidate.replace(" BP", " bollplan").replace(" bp", " bollplan"))
         if "stockholm" not in lowered:
