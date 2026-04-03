@@ -496,13 +496,13 @@ def render_enrichment_summary(summary: EnrichmentSummary) -> str:
     if summary.missing_resrobot_api_key:
         lines.append("Transit enrichment skipped: missing ResRobot API key.")
     if summary.geocode_failures:
-        lines.append(f"Geocoding unavailable for {summary.geocode_failures} eventer.")
+        lines.append(f"Geocoding unavailable for {summary.geocode_failures} events.")
     if summary.weather_failures:
-        lines.append(f"Weather unavailable for {summary.weather_failures} eventer.")
+        lines.append(f"Weather unavailable for {summary.weather_failures} events.")
     if summary.travel_failures:
-        lines.append(f"Driving time unavailable for {summary.travel_failures} eventer.")
+        lines.append(f"Driving time unavailable for {summary.travel_failures} events.")
     if summary.transit_failures:
-        lines.append(f"Transit unavailable for {summary.transit_failures} eventer.")
+        lines.append(f"Transit unavailable for {summary.transit_failures} events.")
     if not lines:
         return ""
     return "\n".join(lines) + "\n\n"

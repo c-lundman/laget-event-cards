@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import re
 import time
 from dataclasses import replace
 from pathlib import Path
@@ -198,12 +199,20 @@ def geocode_candidates(query: str) -> list[str]:
         lowered = candidate.casefold()
         if " parkering" in lowered:
             pending.append(candidate.replace(" parkering", "").replace(" Parkering", ""))
+        stripped_number = strip_trailing_venue_number(candidate)
+        if stripped_number and stripped_number != candidate:
+            pending.append(stripped_number)
         if " bp" in lowered:
             pending.append(candidate.replace(" BP", " bollplan").replace(" bp", " bollplan"))
         if "stockholm" not in lowered:
             pending.append(candidate.replace(", Sverige", ", Stockholm, Sverige"))
 
     return deduped
+
+
+def strip_trailing_venue_number(value: str) -> str | None:
+    stripped = re.sub(r"\s+\d+(?=,\s*Sverige$)", "", value, flags=re.IGNORECASE)
+    return stripped if stripped != value else None
 
 
 class profile_phase:

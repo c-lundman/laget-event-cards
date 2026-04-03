@@ -59,8 +59,8 @@ class CliFixtureTests(unittest.TestCase):
 
         self.assertIn("Travel enrichment skipped: missing home address.", rendered)
         self.assertIn("Transit enrichment skipped: missing ResRobot API key.", rendered)
-        self.assertIn("Geocoding unavailable for 2 eventer.", rendered)
-        self.assertIn("Weather unavailable for 1 eventer.", rendered)
+        self.assertIn("Geocoding unavailable for 2 events.", rendered)
+        self.assertIn("Weather unavailable for 1 events.", rendered)
 
     def test_title_contains_filter_is_case_insensitive(self) -> None:
         payload = json.loads((FIXTURES_DIR / "combined_event_cards.json").read_text(encoding="utf-8"))
