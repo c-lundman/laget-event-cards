@@ -2,6 +2,8 @@
 
 `laget-event-cards` is a proof-of-concept Python CLI that logs into `laget.se`, scrapes upcoming activities, and renders them as terminal event cards.
 
+This project was built together with OpenAI Codex as a coding assistant.
+
 It can show:
 - RSVP events for your child
 - broader calendar events for the team
