@@ -29,10 +29,12 @@ def build_parser() -> argparse.ArgumentParser:
     show_parser.add_argument("--save-html", action="store_true")
     show_parser.add_argument("--from-json", type=Path, default=None)
     show_parser.add_argument(
-        "--all-events",
+        "--calendar",
         action="store_true",
-        help="Show all upcoming events instead of only events with RSVP details.",
+        help="Include calendar events in addition to RSVP events.",
     )
+    show_parser.add_argument("--days", type=int, default=30, help="Calendar horizon in days when --calendar is used.")
+    show_parser.add_argument("--all-events", action="store_true", help="Disable the calendar day horizon and include all calendar events.")
     show_parser.add_argument("--no-weather", action="store_true", help="Skip weather enrichment.")
     show_parser.add_argument("--no-geocode", action="store_true", help="Skip geocoding for missing coordinates.")
     show_parser.add_argument("--no-travel", action="store_true", help="Skip driving-time enrichment.")
@@ -64,10 +66,12 @@ def build_parser() -> argparse.ArgumentParser:
     show_cards_parser.add_argument("--output-dir", type=Path, default=None)
     show_cards_parser.add_argument("--save-html", action="store_true")
     show_cards_parser.add_argument(
-        "--all-events",
+        "--calendar",
         action="store_true",
-        help="Show all upcoming events instead of only events with RSVP details.",
+        help="Include calendar events in addition to RSVP events.",
     )
+    show_cards_parser.add_argument("--days", type=int, default=30, help="Calendar horizon in days when --calendar is used.")
+    show_cards_parser.add_argument("--all-events", action="store_true", help="Disable the calendar day horizon and include all calendar events.")
     show_cards_parser.add_argument(
         "--from-json",
         type=Path,
@@ -283,27 +287,43 @@ def render_show_command(
     profiler: RunProfiler | None,
 ) -> str:
     from laget_event_cards.render.text_cards import render_event_cards
-    from laget_event_cards.scraping.probe import inspect_combined_events
+    from laget_event_cards.scraping.probe import inspect_combined_events, inspect_events
 
     if args.from_json is not None:
         with profile_phase(profiler, "load json"):
             card_dicts = json.loads(args.from_json.read_text(encoding="utf-8"))
     else:
-        card_dicts = session.run_with_context(
-            email=email,
-            password=password,
-            callback=lambda http_session: inspect_combined_events(
-                http_session,
-                output_dir=output_dir,
-                save_html=args.save_html,
+        include_calendar = args.calendar or args.all_events
+        if include_calendar:
+            day_horizon = None if args.all_events else args.days
+            card_dicts = session.run_with_context(
+                email=email,
+                password=password,
+                callback=lambda http_session: inspect_combined_events(
+                    http_session,
+                    output_dir=output_dir,
+                    save_html=args.save_html,
+                    days=day_horizon,
+                    profiler=profiler,
+                ),
                 profiler=profiler,
-            ),
-            profiler=profiler,
-        )
+            )
+        else:
+            card_dicts = session.run_with_context(
+                email=email,
+                password=password,
+                callback=lambda http_session: inspect_events(
+                    http_session,
+                    output_dir=output_dir,
+                    save_html=args.save_html,
+                    profiler=profiler,
+                ),
+                profiler=profiler,
+            )
 
     with profile_phase(profiler, "normalize"):
         cards = [event_card_from_dict(card_dict) for card_dict in card_dicts]
-        cards = filter_cards(cards, all_events=args.all_events)
+        cards = filter_cards(cards, include_calendar=args.calendar or args.all_events)
 
     summary = EnrichmentSummary()
     if use_geocode or use_weather or use_travel or args.transit:
@@ -436,8 +456,8 @@ def travel_from_dict(payload: dict | None) -> TravelEstimate | None:
     )
 
 
-def filter_cards(cards: list[EventCard], *, all_events: bool) -> list[EventCard]:
-    if all_events:
+def filter_cards(cards: list[EventCard], *, include_calendar: bool) -> list[EventCard]:
+    if include_calendar:
         return cards
     return [card for card in cards if card.has_rsvp]
 

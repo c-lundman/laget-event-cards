@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 from urllib.parse import urljoin
 from laget_event_cards.scraping.parsing import (
@@ -63,6 +63,7 @@ def inspect_combined_events(
     session,
     output_dir: Path = DEFAULT_OUTPUT_DIR,
     save_html: bool = False,
+    days: int | None = None,
     profiler=None,
 ) -> list[dict]:
     rsvp_cards = inspect_events(session, output_dir=output_dir, save_html=save_html, profiler=profiler)
@@ -100,7 +101,7 @@ def inspect_combined_events(
         seen_event_ids: set[str] = set()
 
         with profile_phase(profiler, "calendar months"):
-            for index, month_url in enumerate(calendar_month_urls(entry["url"]), start=1):
+            for index, month_url in enumerate(calendar_month_urls(entry["url"], days=days), start=1):
                 if profiler is not None:
                     profiler.increment("calendar months.requests")
                 month_response = session.get(month_url)
@@ -122,6 +123,9 @@ def inspect_combined_events(
             upcoming_cards = [
                 card.to_dict() for card in parse_site_upcoming_events(html, site_name=entry["label"], site_url=entry["url"])
             ]
+
+        if days is not None:
+            upcoming_cards = [card for card in upcoming_cards if event_within_days(card, days=days)]
 
         save_json(site_output_dir / "upcoming.json", upcoming_cards)
 
@@ -269,12 +273,14 @@ def build_site_url(site: str) -> str:
     return urljoin(BASE_URL + "/", site)
 
 
-def calendar_month_urls(site_url: str, months_ahead: int = 6) -> list[str]:
+def calendar_month_urls(site_url: str, months_ahead: int = 6, days: int | None = None) -> list[str]:
     site_url = site_url.rstrip("/")
     base_url = f"{site_url}/Event/Month"
     year = datetime.now().year
     month = datetime.now().month
     urls: list[str] = []
+    if days is not None:
+        months_ahead = max(0, months_needed_for_days(days) - 1)
 
     for offset in range(months_ahead + 1):
         month_index = (month - 1) + offset
@@ -283,6 +289,29 @@ def calendar_month_urls(site_url: str, months_ahead: int = 6) -> list[str]:
         urls.append(f"{base_url}/{target_year}/{target_month}/1")
 
     return urls
+
+
+def months_needed_for_days(days: int) -> int:
+    if days <= 31:
+        return 2
+    target = datetime.now() + timedelta(days=days)
+    return ((target.year - datetime.now().year) * 12) + (target.month - datetime.now().month) + 1
+
+
+def event_within_days(card: dict, *, days: int) -> bool:
+    starts_at = card.get("starts_at")
+    if isinstance(starts_at, str):
+        try:
+            starts_at = datetime.fromisoformat(starts_at)
+        except ValueError:
+            starts_at = None
+    if starts_at is None:
+        starts_at = parse_sort_datetime(card)
+    if starts_at is None:
+        return False
+    today = datetime.now().replace(hour=0, minute=0, second=0, microsecond=0)
+    cutoff = today + timedelta(days=days)
+    return today <= starts_at <= cutoff
 
 
 class profile_phase:

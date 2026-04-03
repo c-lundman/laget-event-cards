@@ -34,10 +34,18 @@ class CliFixtureTests(unittest.TestCase):
         payload = json.loads((FIXTURES_DIR / "combined_event_cards.json").read_text(encoding="utf-8"))
         cards = [event_card_from_dict(item) for item in payload]
 
-        filtered = filter_cards(cards, all_events=False)
+        filtered = filter_cards(cards, include_calendar=False)
 
         self.assertEqual(len(filtered), 1)
         self.assertEqual(filtered[0].event_id, "29928693")
+
+    def test_calendar_filter_keeps_all_cards(self) -> None:
+        payload = json.loads((FIXTURES_DIR / "combined_event_cards.json").read_text(encoding="utf-8"))
+        cards = [event_card_from_dict(item) for item in payload]
+
+        filtered = filter_cards(cards, include_calendar=True)
+
+        self.assertEqual(len(filtered), 5)
 
     def test_render_enrichment_summary(self) -> None:
         summary = EnrichmentSummary(

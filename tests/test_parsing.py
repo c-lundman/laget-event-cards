@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from datetime import datetime, timedelta
 from pathlib import Path
 import sys
 import unittest
@@ -10,6 +11,7 @@ if str(SRC) not in sys.path:
     sys.path.insert(0, str(SRC))
 
 from laget_event_cards.scraping.parsing import parse_calendar_month_events, parse_event_details
+from laget_event_cards.scraping.probe import event_within_days
 
 
 FIXTURES_DIR = Path(__file__).parent / "fixtures"
@@ -92,6 +94,14 @@ class ParseEventDetailsTests(unittest.TestCase):
         self.assertEqual(cards[0].ends_at.isoformat(), "2026-04-07T18:10:00")
         self.assertEqual(cards[1].event_id, "29884218")
         self.assertEqual(cards[1].source_url, "https://www.laget.se/Malarhojden-HagerstenFF-P2015Syd/Event/Month/2026/4/11?eventId=29884218")
+
+    def test_event_within_days_uses_horizon_cutoff(self) -> None:
+        today = datetime.now().replace(hour=0, minute=0, second=0, microsecond=0)
+        within = {"starts_at": (today.replace(hour=17) + timedelta(days=10)).isoformat(), "title": "Träning"}
+        outside = {"starts_at": (today.replace(hour=17) + timedelta(days=40)).isoformat(), "title": "Träning"}
+
+        self.assertTrue(event_within_days(within, days=30))
+        self.assertFalse(event_within_days(outside, days=30))
 
 
 if __name__ == "__main__":
