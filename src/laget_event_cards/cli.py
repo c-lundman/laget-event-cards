@@ -43,6 +43,8 @@ def build_parser() -> argparse.ArgumentParser:
     show_parser.add_argument("--resrobot-api-key", default=None, help="Override the Trafiklab ResRobot API key for public transport.")
     show_parser.add_argument("--profile", action="store_true", help="Print lightweight timing and cache profiling to stderr.")
     show_parser.add_argument("--show-description", action="store_true", help="Include event description text in cards.")
+    show_parser.add_argument("--title-contains", default=None, help="Only show cards whose title contains this text.")
+    show_parser.add_argument("--title-excludes", default=None, help="Hide cards whose title contains this text.")
 
     inspect_home_parser = subparsers.add_parser("inspect-home", help="Log in and inspect the logged-in home page.")
     add_common_auth_args(inspect_home_parser)
@@ -87,6 +89,8 @@ def build_parser() -> argparse.ArgumentParser:
     show_cards_parser.add_argument("--resrobot-api-key", default=None, help="Override the Trafiklab ResRobot API key for public transport.")
     show_cards_parser.add_argument("--profile", action="store_true", help="Print lightweight timing and cache profiling to stderr.")
     show_cards_parser.add_argument("--show-description", action="store_true", help="Include event description text in cards.")
+    show_cards_parser.add_argument("--title-contains", default=None, help="Only show cards whose title contains this text.")
+    show_cards_parser.add_argument("--title-excludes", default=None, help="Hide cards whose title contains this text.")
 
     init_config_parser = subparsers.add_parser("init-config", help="Create or update a local config file.")
     init_config_parser.add_argument("--output-dir", type=Path, default=Path(".local/debug"))
@@ -326,6 +330,11 @@ def render_show_command(
     with profile_phase(profiler, "normalize"):
         cards = [event_card_from_dict(card_dict) for card_dict in card_dicts]
         cards = filter_cards(cards, include_calendar=args.calendar or args.all_events)
+        cards = filter_cards_by_title(
+            cards,
+            title_contains=args.title_contains,
+            title_excludes=args.title_excludes,
+        )
 
     summary = EnrichmentSummary()
     if use_geocode or use_weather or use_travel or args.transit:
@@ -462,6 +471,22 @@ def filter_cards(cards: list[EventCard], *, include_calendar: bool) -> list[Even
     if include_calendar:
         return cards
     return [card for card in cards if card.has_rsvp]
+
+
+def filter_cards_by_title(
+    cards: list[EventCard],
+    *,
+    title_contains: str | None,
+    title_excludes: str | None,
+) -> list[EventCard]:
+    filtered = list(cards)
+    if title_contains:
+        needle = title_contains.casefold()
+        filtered = [card for card in filtered if needle in (card.title or "").casefold()]
+    if title_excludes:
+        needle = title_excludes.casefold()
+        filtered = [card for card in filtered if needle not in (card.title or "").casefold()]
+    return filtered
 
 
 def render_enrichment_summary(summary: EnrichmentSummary) -> str:
