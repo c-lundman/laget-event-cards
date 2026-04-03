@@ -14,11 +14,11 @@ RED = "\033[31m"
 FORECAST_HORIZON = timedelta(days=10)
 
 
-def render_event_cards(cards: list[EventCard]) -> str:
-    return "\n\n".join(render_event_card(card) for card in cards)
+def render_event_cards(cards: list[EventCard], *, show_description: bool = False) -> str:
+    return "\n\n".join(render_event_card(card, show_description=show_description) for card in cards)
 
 
-def render_event_card(card: EventCard) -> str:
+def render_event_card(card: EventCard, *, show_description: bool = False) -> str:
     title = card.title or "Okänd aktivitet"
     lines = [style(f"{title}", BOLD, CYAN), style("=" * len(title), DIM)]
 
@@ -47,7 +47,7 @@ def render_event_card(card: EventCard) -> str:
         if card.transit.directions_url:
             lines.append(f"{style('Resväg:', BOLD)} {card.transit.directions_url}")
 
-    if card.description:
+    if show_description and card.description:
         lines.append("")
         lines.append(style("Beskrivning:", BOLD))
         lines.extend(wrap_text(card.description, width=78))

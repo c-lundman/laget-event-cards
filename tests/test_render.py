@@ -61,6 +61,21 @@ class RenderTests(unittest.TestCase):
         self.assertNotIn("Karta:", rendered)
         self.assertLess(rendered.index("Bil:"), rendered.index("Väg:"))
         self.assertIn("Hägerstensåsens bollplan, 129 48, Stockholm", rendered)
+        self.assertNotIn("Beskrivning:", rendered)
+
+    def test_render_can_show_description_when_requested(self) -> None:
+        card = EventCard(
+            source_id="demo",
+            title="Träning",
+            starts_at=datetime(2026, 4, 8, 18, 0),
+            description="Kort beskrivning.",
+            participants=EventParticipantStatus(),
+        )
+
+        rendered = render_event_card(card, show_description=True)
+
+        self.assertIn("Beskrivning:", rendered)
+        self.assertIn("Kort beskrivning.", rendered)
 
     def test_weather_line_uses_color_codes(self) -> None:
         card = EventCard(

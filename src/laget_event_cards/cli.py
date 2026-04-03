@@ -42,6 +42,7 @@ def build_parser() -> argparse.ArgumentParser:
     show_parser.add_argument("--home-address", default=None, help="Override configured home address for travel calculations.")
     show_parser.add_argument("--resrobot-api-key", default=None, help="Override the Trafiklab ResRobot API key for public transport.")
     show_parser.add_argument("--profile", action="store_true", help="Print lightweight timing and cache profiling to stderr.")
+    show_parser.add_argument("--show-description", action="store_true", help="Include event description text in cards.")
 
     inspect_home_parser = subparsers.add_parser("inspect-home", help="Log in and inspect the logged-in home page.")
     add_common_auth_args(inspect_home_parser)
@@ -85,6 +86,7 @@ def build_parser() -> argparse.ArgumentParser:
     show_cards_parser.add_argument("--home-address", default=None, help="Override configured home address for travel calculations.")
     show_cards_parser.add_argument("--resrobot-api-key", default=None, help="Override the Trafiklab ResRobot API key for public transport.")
     show_cards_parser.add_argument("--profile", action="store_true", help="Print lightweight timing and cache profiling to stderr.")
+    show_cards_parser.add_argument("--show-description", action="store_true", help="Include event description text in cards.")
 
     init_config_parser = subparsers.add_parser("init-config", help="Create or update a local config file.")
     init_config_parser.add_argument("--output-dir", type=Path, default=Path(".local/debug"))
@@ -365,7 +367,7 @@ def render_show_command(
 
     print(render_enrichment_summary(summary), file=sys.stderr, end="")
     with profile_phase(profiler, "render"):
-        rendered = render_event_cards(cards)
+        rendered = render_event_cards(cards, show_description=args.show_description)
     if profiler is not None:
         return f"{rendered}\n\n{profiler.render().rstrip()}"
     return rendered
